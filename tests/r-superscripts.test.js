@@ -10,6 +10,12 @@ test('superscripts become ^ exponents', () => {
   assert.equal(rewriteSuperscripts('2¹⁰'), '2^10');
   assert.equal(rewriteSuperscripts('x⁻¹'), 'x^(-1)');
   assert.equal(rewriteSuperscripts('e⁽ⁿ⁺¹⁾'), 'e^(n+1)');
+  assert.equal(rewriteSuperscripts('10⁽10)'), '10^(10)');
+  assert.equal(rewriteSuperscripts('10⁽¹⁰)'), '10^(10)');
+  assert.equal(rewriteSuperscripts('10⁽-10)'), '10^(-10)');
+  assert.equal(rewriteSuperscripts('10⁽2² + 1)'), '10^(2^2 + 1)');
+  assert.equal(rewriteSuperscripts('x⁽²⁾⁺¹'), 'x^((2)+1)');
+  assert.equal(rewriteSuperscripts('e⁻(0.1535*15)'), 'e^(-(0.1535*15))');
   assert.equal(rewriteSuperscripts('x⁰·⁵'), 'x^0.5');
   assert.equal(rewriteSuperscripts('(a+b)²/n'), '(a+b)^2/n');
   assert.equal(rewriteSuperscripts('sqrt(sum((x-mean(x))²))'), 'sqrt(sum((x-mean(x))^2))');

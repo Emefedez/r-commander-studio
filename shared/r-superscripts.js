@@ -26,6 +26,9 @@
     // A bare number (x², 2¹⁰, 1.5²·⁵) needs no parentheses: ^ binds tightest.
     if (/^\d+(\.\d+)?$/.test(plain)) return `^${plain}`;
     if (/^\(.*\)$/.test(plain) && balanced(plain)) return `^${plain}`;
+    // An unclosed leading '(' (e.g. 10⁽10) or 10⁽¹⁰)) opens an exponent group
+    // whose closing ')' is typed as normal ASCII later in the expression.
+    if (plain.startsWith('(') && unclosedOpenParen(plain)) return `^${plain}`;
     return `^(${plain})`;
   }
 
@@ -37,6 +40,35 @@
       if (depth === 0 && i < s.length - 1) return false;
     }
     return depth === 0;
+  }
+
+  function unclosedOpenParen(s) {
+    let depth = 0;
+    for (let i = 0; i < s.length; i++) {
+      if (s[i] === '(') depth++;
+      else if (s[i] === ')') depth--;
+      if (depth < 0) return false;
+      if (depth === 0 && i < s.length - 1) return false;
+    }
+    return depth > 0;
+  }
+
+  function findMatchingParen(src, openIdx) {
+    let depth = 0;
+    for (let i = openIdx; i < src.length; i++) {
+      const c = src[i];
+      if (c === '"' || c === "'") {
+        i++;
+        while (i < src.length && src[i] !== c) i += src[i] === '\\' ? 2 : 1;
+        continue;
+      }
+      if (c === '(') depth++;
+      else if (c === ')') {
+        depth--;
+        if (depth === 0) return i;
+      }
+    }
+    return -1;
   }
 
   function rewriteSuperscripts(code) {
@@ -81,7 +113,19 @@
         while (j < n && SUP[src[j]] !== undefined) j++;
         // A trailing '·' is a middle dot, not part of the exponent
         while (j > i && src[j - 1] === '·') j--;
-        out += convertRun(src.slice(i, j));
+        const run = src.slice(i, j);
+        // e.g. e⁻(0.1535*15) -> e^(-(0.1535*15))
+        if ((run === '⁻' || run === '⁺') && src[j] === '(') {
+          const close = findMatchingParen(src, j);
+          if (close !== -1) {
+            const sign = run === '⁻' ? '-' : '+';
+            const inner = rewriteSuperscripts(src.slice(j + 1, close));
+            out += `^(${sign}(${inner}))`;
+            i = close + 1;
+            continue;
+          }
+        }
+        out += convertRun(run);
         i = j;
         continue;
       }
