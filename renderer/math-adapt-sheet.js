@@ -22,27 +22,7 @@
   }
 
   function renderLatexInto(target, latex) {
-    if (!latex) {
-      target.textContent = '';
-      return;
-    }
-    if (window.katex && typeof window.katex.renderToString === 'function') {
-      try {
-        target.innerHTML = window.katex.renderToString(latex, { throwOnError: false, displayMode: false });
-        return;
-      } catch {
-        // fall through
-      }
-    }
-    if (window.StudioMarkdownPreview && typeof window.StudioMarkdownPreview.renderTexHtml === 'function') {
-      try {
-        target.innerHTML = window.StudioMarkdownPreview.renderTexHtml(latex, false);
-        return;
-      } catch {
-        // fall through
-      }
-    }
-    target.textContent = latex;
+    target.innerHTML = latex ? window.StudioMarkdownPreview.renderTexHtml(latex) : '';
   }
 
   function positionSheet(sheet, anchor) {

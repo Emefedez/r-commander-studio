@@ -1464,15 +1464,8 @@ header.titlebar {
 .code-highlighted .tk-type { color: var(--accent-orange); font-style: italic; }
 
 /* NoteComplete Math Typesetting */
-.md-math { font-family: "KaTeX_Math", "Cambria Math", "STIX Two Math", Georgia, serif; font-size: 1.05em; }
+.md-math { font-size: 1.05em; }
 .md-math-block { margin: 12px 0; padding: 8px 12px; text-align: center; overflow-x: auto; background: var(--bg-sidebar); border-radius: 3px; border: 1px solid var(--border-subtle); }
-.md-math-display { font-size: 1.15em; display: inline-block; }
-.math-frac { display: inline-flex; flex-direction: column; vertical-align: middle; text-align: center; padding: 0 3px; font-size: 0.9em; }
-.math-num { border-bottom: 1px solid currentColor; padding: 0 2px; line-height: 1.1; }
-.math-den { padding: 0 2px; line-height: 1.1; }
-.math-sqrt { display: inline-flex; align-items: baseline; }
-.math-radicand { border-top: 1px solid currentColor; padding: 0 2px; }
-
 /* ============================================================================
    6. DOCKABLE PANEL (Bottom / Left / Right; Horizontal & Vertical Tabs!)
    ============================================================================ */
@@ -3862,50 +3855,6 @@ body.layout-locked .sidebar-titlebar:active { cursor: default; }
 }
 .hscroll-fade.fade-left { --fade-l: 28px; }
 .hscroll-fade.fade-right { --fade-r: 28px; }
-
-/* Extra math preview formatting for Markdown Preview & Math Cheat Sheet */
-.math-overline {
-  text-decoration: overline;
-}
-.math-vec {
-  position: relative;
-  display: inline-block;
-  border-top: 1px solid currentColor;
-  padding-top: 1px;
-}
-.math-sqrt-idx {
-  font-size: 0.7em;
-  margin-right: 1px;
-}
-.math-binom {
-  display: inline-flex;
-  align-items: center;
-  vertical-align: middle;
-  gap: 1px;
-}
-.math-binom-col {
-  display: inline-flex;
-  flex-direction: column;
-  text-align: center;
-  font-size: 0.85em;
-  line-height: 1.1;
-  padding: 0 2px;
-}
-.math-overset {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  vertical-align: middle;
-  line-height: 1.05;
-  margin: 0 2px;
-}
-.math-over-top {
-  font-size: 0.72em;
-  line-height: 1.1;
-}
-.math-over-base {
-  line-height: 1;
-}
 
 /* Searchable Bilingual Math Notation & LaTeX Cheat Sheet */
 .math-adapt-sheet {

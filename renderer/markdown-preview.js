@@ -57,65 +57,26 @@
     return exact >= 0 ? exact : slugs.findIndex((s) => looseSlug(s) === looseSlug(wanted));
   }
 
-  // LaTeX symbols & math typesetting (from NoteComplete's rich-text.js, using HTML entities for arrows so zero Unicode Emoji codepoints appear)
-  const SYMBOLS = {
-    rightarrow: '&rarr;', to: '&rarr;', longrightarrow: '&xrarr;', leftarrow: '&larr;', gets: '&larr;', Rightarrow: '&rArr;', Leftarrow: '&lArr;',
-    leftrightarrow: '&harr;', Leftrightarrow: '&hArr;', implies: '&rArr;', iff: '&hArr;', mapsto: '&#8614;', mid: '|',
-    times: '&times;', cdot: '&middot;', div: '&divide;', pm: '&plusmn;', mp: '&#8723;', le: '&le;', leq: '&le;', ge: '&ge;', geq: '&ge;',
-    neq: '&ne;', ne: '&ne;', approx: '&asymp;', equiv: '&equiv;', sim: '&sim;', propto: '&prop;',
-    infty: '&infin;', sum: '&sum;', prod: '&prod;', int: '&int;', oint: '&#8750;', partial: '&part;', nabla: '&nabla;', lim: 'lim',
-    in: '&isin;', notin: '&notin;', subset: '&sub;', subseteq: '&sube;', cup: '&cup;', cap: '&cap;', emptyset: '&empty;',
-    forall: '&forall;', exists: '&exist;', neg: '&not;', land: '&and;', lor: '&or;', oplus: '&oplus;', otimes: '&otimes;',
-    ldots: '&hellip;', cdots: '&#8943;', dots: '&hellip;', degree: '&deg;', circ: '&#8728;',
-    alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', epsilon: 'ε', varepsilon: 'ε',
-    zeta: 'ζ', eta: 'η', theta: 'θ', vartheta: 'ϑ', iota: 'ι', kappa: 'κ',
-    lambda: 'λ', mu: 'μ', nu: 'ν', xi: 'ξ', pi: 'π', rho: 'ρ', sigma: 'σ', tau: 'τ',
-    upsilon: 'υ', phi: 'φ', varphi: 'ϕ', chi: 'χ', psi: 'ψ', omega: 'ω',
-    Gamma: 'Γ', Delta: 'Δ', Theta: 'Θ', Lambda: 'Λ', Xi: 'Ξ', Pi: 'Π', Sigma: 'Σ',
-    Phi: 'Φ', Psi: 'Ψ', Omega: 'Ω'
-  };
+  function normalizeTex(source) {
+    const doubledEnvironment = /(?<!\\)\\\\begin\{/.test(source);
+    const inEnvironment = /(?<!\\)\\begin\{/.test(source);
+    if (doubledEnvironment || !inEnvironment) {
+      source = source.replace(/(?<!\\)\\\\(?=[A-Za-z]{2,}\b)/g, '\\');
+      if (doubledEnvironment) source = source.replace(/(?<!\\)\\\\\\\\(?!\\)/g, '\\\\');
+    }
+    let textDepth = 0;
+    return source.replace(/\\(?:text(?:normal|rm|sf|tt|bf|it|sl|sc|up)?|mbox|operatorname)\s*\{|\\[{}]|[{}]|<=|>=/g, token => {
+      if (token.endsWith('{') && token !== '\\{' && (token !== '{' || textDepth)) textDepth++;
+      else if (textDepth && token === '}') textDepth--;
+      if (textDepth) return token;
+      return token === '<=' ? '≤' : token === '>=' ? '≥' : token;
+    });
+  }
 
   function renderTexHtml(tex, displayMode = false) {
-    let s = esc(String(tex || '').trim());
-    // \text{...}, \mathrm{...}, \mathbf{...}
-    s = s.replace(/\\(?:text|mathrm|operatorname)\{([^{}]*)\}/g, '<span class="math-rm">$1</span>');
-    s = s.replace(/\\mathbf\{([^{}]*)\}/g, '<strong>$1</strong>');
-    s = s.replace(/\\mathit\{([^{}]*)\}/g, '<em>$1</em>');
-    // \overset{top}{op}
-    s = s.replace(
-      /\\overset\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}\{([^{}]*)\}/g,
-      '<span class="math-overset"><span class="math-over-top">$1</span><span class="math-over-base">$2</span></span>'
-    );
-    // \binom{a}{b}
-    s = s.replace(
-      /\\binom\{([^{}]*)\}\{([^{}]*)\}/g,
-      '<span class="math-binom">(<span class="math-binom-col"><span>$1</span><span>$2</span></span>)</span>'
-    );
-    // \hat{x}, \widehat{...}, \bar{x}, \overline{...}, \tilde{x}, \widetilde{...}, \vec{x}, \overrightarrow{...}
-    s = s.replace(/\\overline\{([^{}]*)\}/g, '<span class="math-overline">$1</span>');
-    s = s.replace(/\\bar\{([^{}]*)\}/g, '<span class="math-bar">$1&#772;</span>');
-    s = s.replace(/\\(?:wide)?hat\{([^{}]*)\}/g, '$1&#770;');
-    s = s.replace(/\\(?:wide)?tilde\{([^{}]*)\}/g, '$1&#771;');
-    s = s.replace(/\\(?:vec|overrightarrow)\{([^{}]*)\}/g, '<span class="math-vec">$1</span>');
-    // \sqrt[n]{...} and \sqrt{...}
-    s = s.replace(/\\sqrt\[([^\]]+)\]\{([^{}]*)\}/g, '<span class="math-sqrt"><sup class="math-sqrt-idx">$1</sup>&radic;<span class="math-radicand">$2</span></span>');
-    s = s.replace(/\\sqrt\{([^{}]*)\}/g, '<span class="math-sqrt">&radic;<span class="math-radicand">$1</span></span>');
-    // \frac{a}{b} (two passes for nested fractions)
-    for (let pass = 0; pass < 2; pass++) {
-      s = s.replace(
-        /\\frac\{([^{}]*)\}\{([^{}]*)\}/g,
-        '<span class="math-frac"><span class="math-num">$1</span><span class="math-den">$2</span></span>'
-      );
-    }
-    // Superscripts and subscripts: ^{...}, _{...}, ^x, _x
-    s = s.replace(/\^\{([^{}]*)\}/g, '<sup>$1</sup>');
-    s = s.replace(/_\{([^{}]*)\}/g, '<sub>$1</sub>');
-    s = s.replace(/\^([A-Za-z0-9+-])/g, '<sup>$1</sup>');
-    s = s.replace(/_([A-Za-z0-9+-])/g, '<sub>$1</sub>');
-    // Commands \alpha, \sum, etc.
-    s = s.replace(/\\([A-Za-z]+)/g, (whole, name) => SYMBOLS[name] ?? whole.slice(1));
-    s = s.replace(/\\[,;:! ]/g, '&thinsp;').replace(/[{}]/g, '');
-    return `<span class="md-math ${displayMode ? 'md-math-display' : 'md-math-inline'}" data-tex="${esc(tex)}">${s}</span>`;
+    const source = normalizeTex(tex);
+    const math = window.katex.renderToString(source, { displayMode, output: 'mathml', throwOnError: false });
+    return `<span class="md-math" data-tex="${esc(tex)}">${math}</span>`;
   }
 
   // Lightweight syntax highlighter ripped from NoteComplete's code-highlight.js
@@ -204,12 +165,11 @@
       return stash(`<code>${esc(c)}</code>`);
     });
 
-    // Inline math $...$ or \(...\)
-    raw = raw.replace(/\\\(([^\n]+?)\\\)|\$(?!\$)\s*([^$\n]+?)\s*\$(?![$\d])/g, (whole, paren, dollar) => {
-      const tex = paren ?? dollar;
-      if (!tex || /^\d+\s+[A-Za-z]{2,}/.test(tex.trim())) return whole;
-      return stash(renderTexHtml(tex, false));
-    });
+    raw = raw.replace(/(?<!\\)(\\{1,2})\(([^\n]+?)(?<!\\)\1\)|(?<!\\)(\\{1,2})\[([^\n]+?)(?<!\\)\3\]|(?<![\\$])\$\$([^\n]+?)\$\$|(?<![\\$])\$(?!\$)([^$\n]+?)\$(?![$\d])/g,
+      (whole, paren, inline, bracket, display, doubleDollar, dollar) => {
+        if (dollar && /^\d+\s+[A-Za-z]{2,}/.test(dollar.trim())) return whole;
+        return stash(renderTexHtml(inline ?? display ?? doubleDollar ?? dollar, !!bracket || !!doubleDollar));
+      });
 
     // Images ![alt](url)
     raw = raw.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g, (_, alt, url, title) => {
@@ -289,30 +249,28 @@
     while (i < lines.length) {
       const line = lines[i];
 
-      // Display Math block $$...$$ or \[...\]
-      const mathBlockMatch = line.match(/^\s*(\$\$|\\\[)\s*(.*)$/);
-      if (mathBlockMatch) {
-        const closeToken = mathBlockMatch[1] === '$$' ? '$$' : '\\]';
-        const mathLines = [];
-        const firstRest = mathBlockMatch[2];
-        if (firstRest && firstRest.includes(closeToken)) {
-          const inner = firstRest.slice(0, firstRest.indexOf(closeToken));
-          parts.push(`<div class="md-math-block">${renderTexHtml(inner, true)}</div>`);
-          i++;
-          continue;
+      const mathBlock = line.match(/^\s*(\$\$|\\{1,2}\[)(.*)$/);
+      if (mathBlock) {
+        const [, open, first] = mathBlock;
+        const close = open === '$$' ? /(?<!\\)\$\$/ : open.length === 2 ? /(?<!\\)\\\]/ : /(?<!\\)\\\\\]/;
+        const mathLines = [first];
+        let end = i;
+        let match = close.exec(first);
+        while (!match && end + 1 < lines.length && !/^\s*(?:`{3,}|~{3,})/.test(lines[end + 1])) {
+          mathLines.push(lines[++end]);
+          match = close.exec(lines[end]);
         }
-        if (firstRest) mathLines.push(firstRest);
-        i++;
-        while (i < lines.length && !lines[i].includes(closeToken)) {
-          mathLines.push(lines[i]);
+        if (match) {
+          const last = mathLines.pop();
+          mathLines.push(last.slice(0, match.index));
+          parts.push(`<div class="md-math-block">${renderTexHtml(mathLines.join('\n'), true)}</div>`);
+          const tail = last.slice(match.index + match[0].length).trim();
+          if (tail) parts.push(`<p>${renderInline(tail)}</p>`);
+          i = end + 1;
+        } else {
+          parts.push(`<p>${renderInline(line)}</p>`);
           i++;
         }
-        if (i < lines.length) {
-          const lastPart = lines[i].slice(0, lines[i].indexOf(closeToken));
-          if (lastPart.trim()) mathLines.push(lastPart);
-          i++;
-        }
-        parts.push(`<div class="md-math-block">${renderTexHtml(mathLines.join('\n'), true)}</div>`);
         continue;
       }
 
@@ -496,7 +454,7 @@
       while (
         i < lines.length &&
         lines[i].trim() &&
-        !/^\s*(?:#{1,6}\s|`{3,}|~{3,}|\$\$|\\\[|>\s?|[*+-]\s+|\d+\.\s+|(?:[-*_]\s*){3,}$)/.test(lines[i])
+        !/^\s*(?:#{1,6}\s|`{3,}|~{3,}|\$\$|\\{1,2}\[|>\s?|[*+-]\s+|\d+\.\s+|(?:[-*_]\s*){3,}$)/.test(lines[i])
       ) {
         pLines.push(lines[i]);
         i++;

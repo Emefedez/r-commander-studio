@@ -38,6 +38,7 @@
   "dependencies": {
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
+    "katex": "0.19.0",
     "monaco-editor": "^0.52.2"
   },
   "devDependencies": {
@@ -58,6 +59,7 @@
       "shared/**/*",
       "assets/**/*",
       "vendor/rcmdr/**/*",
+      "node_modules/katex/dist/katex.min.js",
       "node_modules/monaco-editor/min/**/*",
       "node_modules/@xterm/xterm/lib/xterm.js",
       "node_modules/@xterm/xterm/css/xterm.css",
