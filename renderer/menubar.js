@@ -27,6 +27,9 @@
       for (const el of this.host.querySelectorAll('.menubar-item')) {
         el.classList.remove('open');
       }
+      for (const el of this.host.querySelectorAll('.menubar-subwrap.sub-open')) {
+        el.classList.remove('sub-open');
+      }
     }
 
     _rcmdrItems(nodes, lang) {
@@ -91,6 +94,11 @@
           items: [
             { label: t('undo'), accel: 'Ctrl+Z', cmd: 'undo' },
             { label: t('redo'), accel: 'Ctrl+Y', cmd: 'redo' },
+            { sep: true },
+            { label: t('cut'), accel: 'Ctrl+X', cmd: 'cut' },
+            { label: t('copy'), accel: 'Ctrl+C', cmd: 'copy' },
+            { label: t('paste'), accel: 'Ctrl+V', cmd: 'paste' },
+            { label: t('selectAll'), accel: 'Ctrl+A', cmd: 'select-all' },
             { sep: true },
             { label: t('find'), accel: 'Ctrl+F', cmd: 'find' },
             { sep: true },
@@ -255,7 +263,16 @@
           btn.innerHTML = `<span class="menubar-entry-label"></span><span class="menubar-arrow">${svg('chevron-right', { size: 12 })}</span>`;
           btn.querySelector('.menubar-entry-label').textContent = item.label;
           const subPanel = this._buildMenuList(item.children, true);
-          subWrap.addEventListener('mouseenter', () => {
+          const openSub = () => {
+            for (const sib of panel.querySelectorAll(':scope > .menubar-subwrap.sub-open')) {
+              if (sib !== subWrap) {
+                sib.classList.remove('sub-open');
+                for (const nested of sib.querySelectorAll('.menubar-subwrap.sub-open')) {
+                  nested.classList.remove('sub-open');
+                }
+              }
+            }
+            subWrap.classList.add('sub-open');
             subPanel.classList.remove('flip-left');
             subPanel.style.top = '-4px';
             const r = subPanel.getBoundingClientRect();
@@ -266,6 +283,11 @@
               const shiftUp = Math.min(r.top - 8, r.bottom - (window.innerHeight - 8));
               subPanel.style.top = `${-4 - Math.max(0, shiftUp)}px`;
             }
+          };
+          subWrap.addEventListener('mouseenter', openSub);
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openSub();
           });
           subWrap.append(btn, subPanel);
           panel.append(subWrap);
@@ -282,6 +304,14 @@
             (item.accel ? `<span class="menubar-accel">${item.accel}</span>` : '');
           btn.querySelector('.menubar-entry-label').textContent = item.label;
           if (item.sub) btn.querySelector('.menubar-sub-tiny').textContent = item.sub;
+          btn.addEventListener('mouseenter', () => {
+            for (const sib of panel.querySelectorAll(':scope > .menubar-subwrap.sub-open')) {
+              sib.classList.remove('sub-open');
+              for (const nested of sib.querySelectorAll('.menubar-subwrap.sub-open')) {
+                nested.classList.remove('sub-open');
+              }
+            }
+          });
           btn.addEventListener('click', (e) => {
             e.stopPropagation();
             this.closeAll();

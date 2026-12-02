@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { app, BrowserWindow, ipcMain, dialog, Menu, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Menu, shell, clipboard, session } = require('electron');
 
 const { RRuntime } = require('./r-runtime');
 const { ArfTerminal } = require('./arf-terminal');
@@ -173,13 +173,25 @@ function buildAppMenu(lang = mainI18n.getLang()) {
     {
       label: t('menuEdit'),
       submenu: [
-        { label: t('undo'), role: 'undo' },
-        { label: t('redo'), role: 'redo' },
-        { type: 'separator' },
-        { label: t('cut'), role: 'cut' },
-        { label: t('copy'), role: 'copy' },
-        { label: t('paste'), role: 'paste' },
-        { label: t('selectAll'), role: 'selectAll' },
+        ...(process.platform === 'darwin'
+          ? [
+              { label: t('undo'), role: 'undo' },
+              { label: t('redo'), role: 'redo' },
+              { type: 'separator' },
+              { label: t('cut'), role: 'cut' },
+              { label: t('copy'), role: 'copy' },
+              { label: t('paste'), role: 'paste' },
+              { label: t('selectAll'), role: 'selectAll' }
+            ]
+          : [
+              { label: t('undo'), click: () => sendToRenderer('menu:command', 'undo') },
+              { label: t('redo'), click: () => sendToRenderer('menu:command', 'redo') },
+              { type: 'separator' },
+              { label: t('cut'), click: () => sendToRenderer('menu:command', 'cut') },
+              { label: t('copy'), click: () => sendToRenderer('menu:command', 'copy') },
+              { label: t('paste'), click: () => sendToRenderer('menu:command', 'paste') },
+              { label: t('selectAll'), click: () => sendToRenderer('menu:command', 'select-all') }
+            ]),
         { type: 'separator' },
         ...rcmdrSub('Edit')
       ]
@@ -354,6 +366,13 @@ function registerIpc() {
 
   ipcMain.handle('studio:updateSettings', async (_e, patch) => {
     return rcmdr.updateSettings(patch || {});
+  });
+
+  // --- Clipboard (direct OS clipboard via Electron, reliable on Wayland/X11/Win/macOS) ---
+  ipcMain.handle('clipboard:readText', () => clipboard.readText());
+  ipcMain.handle('clipboard:writeText', (_e, text) => {
+    clipboard.writeText(String(text ?? ''));
+    return true;
   });
 
   // --- File & Workspace Explorer I/O ---
@@ -1102,6 +1121,17 @@ if (!gotLock) {
   });
 
   app.whenReady().then(async () => {
+    try {
+      session.defaultSession.setPermissionCheckHandler((_wc, permission) => {
+        if (permission === 'clipboard-read' || permission === 'clipboard-sanitized-write') return true;
+        return false;
+      });
+      session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
+        callback(permission === 'clipboard-read' || permission === 'clipboard-sanitized-write');
+      });
+    } catch {
+      // ignore
+    }
     for (const target of extractCliTargets(process.argv, process.cwd())) {
       pendingOpenPaths.push(target);
     }

@@ -18,6 +18,8 @@ contextBridge.exposeInMainWorld('studio', {
     return f;
   },
   getUiZoom: () => webFrame.getZoomFactor(),
+  clipboardReadText: () => ipcRenderer.invoke('clipboard:readText'),
+  clipboardWriteText: (text) => ipcRenderer.invoke('clipboard:writeText', text),
 
   // File & Workspace Explorer I/O
   openFile: (payload) => ipcRenderer.invoke('file:open', payload),
