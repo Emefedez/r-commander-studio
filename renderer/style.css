@@ -4155,7 +4155,9 @@ body.layout-locked .sidebar-titlebar:active { cursor: default; }
 .top-classic-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
+  min-width: 74px;
   height: 22px;
   padding: 0 8px;
   border-radius: 3px;
@@ -4165,6 +4167,7 @@ body.layout-locked .sidebar-titlebar:active { cursor: default; }
   font-size: 11px;
   font-weight: 600;
   cursor: pointer;
+  flex-shrink: 0;
 }
 .top-classic-btn:hover { background: var(--btn-sec-hover); color: var(--fg); }
 .top-classic-btn.active {
