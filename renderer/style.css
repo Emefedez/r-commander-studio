@@ -894,6 +894,83 @@ header.titlebar {
   cursor: pointer;
 }
 .fs-row:hover { background: var(--bg-hover); }
+.fs-row.selected, .fg-item.selected {
+  background: rgba(189, 147, 249, 0.18);
+  box-shadow: inset 2px 0 0 var(--accent-purple);
+}
+.fg-selection-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-chrome);
+  font-size: 11px;
+}
+.fg-sel-count { color: var(--fg-soft); font-weight: 600; margin-right: auto; }
+.fg-sel-btn {
+  background: var(--accent-purple);
+  color: #ffffff;
+  border: 0;
+  border-radius: 2px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.fg-sel-btn:hover { filter: brightness(1.08); }
+.fg-sel-clear {
+  background: transparent;
+  border: 0;
+  color: var(--fg-muted);
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+  padding: 0 4px;
+}
+.fg-sel-clear:hover { color: var(--fg); }
+
+.studio-prompt-backdrop {
+  z-index: 2600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.studio-prompt-card {
+  width: min(380px, calc(100vw - 32px));
+  background: var(--bg-chrome);
+  border: 1px solid var(--border-field);
+  border-radius: 6px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.35);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.studio-prompt-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fg);
+}
+.studio-prompt-input {
+  width: 100%;
+  box-sizing: border-box;
+  height: 30px;
+  padding: 4px 8px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-field);
+  border-radius: 3px;
+  color: var(--fg);
+  font-size: 13px;
+  outline: none;
+}
+.studio-prompt-input:focus { border-color: var(--accent-purple); }
+.studio-prompt-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
 .fs-row-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fs-row-actions { display: none; gap: 1px; }
 .fs-row:hover .fs-row-actions { display: inline-flex; }
@@ -1342,8 +1419,10 @@ header.titlebar {
    5. MARKDOWN / RMD VIEWER (NoteComplete-grade Rich Markdown + Code + Math)
    ============================================================================ */
 .preview-pane {
+  flex: 0 0 auto;
   width: 46%;
-  min-width: 260px;
+  min-width: 220px;
+  max-width: calc(100% - 200px);
   border-left: 1px solid var(--border);
   background: var(--bg-editor);
   display: flex;
@@ -1351,7 +1430,9 @@ header.titlebar {
   overflow: hidden;
 }
 .preview-pane.full-viewer {
-  width: 100%;
+  flex: 1 1 auto;
+  width: 100% !important;
+  max-width: none;
   border-left: 0;
 }
 .preview-head {
@@ -1448,6 +1529,48 @@ header.titlebar {
 .md-chunk pre, .preview-body > pre { margin: 0; padding: 10px 12px; overflow-x: auto; font-family: var(--font-mono); font-size: 12.5px; line-height: 1.5; }
 .preview-body code { font-family: var(--font-mono); font-size: 0.9em; background: var(--bg-sidebar); padding: 1px 5px; border-radius: 2px; }
 .md-chunk pre code { background: transparent; padding: 0; }
+.md-chunk-output {
+  border-top: 1px solid var(--border);
+  background: var(--bg-editor);
+}
+.md-chunk-output-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 8px 3px 10px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--fg-muted);
+  background: rgba(128, 128, 128, 0.05);
+  border-bottom: 1px solid var(--border-subtle, var(--border));
+}
+.md-chunk-output.is-error .md-chunk-output-status { color: var(--accent-red, #ef4444); font-weight: 600; }
+.md-chunk-output-clear {
+  background: transparent;
+  border: 0;
+  color: var(--fg-muted);
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+  padding: 0 4px;
+  border-radius: 2px;
+}
+.md-chunk-output-clear:hover { color: var(--fg); background: var(--bg-hover); }
+.md-chunk-stdout, .md-chunk-stderr {
+  margin: 0;
+  padding: 8px 12px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 320px;
+  overflow: auto;
+}
+.md-chunk-stderr { color: var(--accent-red, #ef4444); border-top: 1px solid var(--border-subtle, var(--border)); }
+.md-chunk-empty { padding: 6px 12px; font-size: 11.5px; color: var(--fg-muted); font-style: italic; }
+.md-chunk-plots { display: flex; flex-direction: column; gap: 8px; padding: 8px 12px; background: #ffffff; border-top: 1px solid var(--border); }
+.md-chunk-plot { max-width: 100%; height: auto; display: block; margin: 0 auto; }
 .md-table-wrap { overflow-x: auto; margin: 10px 0; }
 .preview-body table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
 .preview-body th, .preview-body td { border: 1px solid var(--border-field); padding: 5px 10px; }

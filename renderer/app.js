@@ -3042,12 +3042,139 @@ boxplot(Sepal.Length ~ Species, data = iris,
     inp.addEventListener('blur', () => finish(true));
   }
 
+  // --- Electron-safe Input Prompt Modal (replaces unsupported window.prompt) ---
+  function showInputPrompt(title, defaultValue = '') {
+    return new Promise((resolve) => {
+      const isEs = getLang() === 'es';
+      const backdrop = document.createElement('div');
+      backdrop.className = 'modal-backdrop studio-prompt-backdrop';
+      const card = document.createElement('div');
+      card.className = 'studio-prompt-card';
+      card.setAttribute('role', 'dialog');
+      card.setAttribute('aria-modal', 'true');
+      const heading = document.createElement('div');
+      heading.className = 'studio-prompt-title';
+      heading.textContent = title || (isEs ? 'Introducir valor' : 'Enter value');
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'studio-prompt-input';
+      input.value = String(defaultValue ?? '');
+      const actions = document.createElement('div');
+      actions.className = 'studio-prompt-actions';
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'dlg-btn';
+      cancelBtn.textContent = isEs ? 'Cancelar' : 'Cancel';
+      const okBtn = document.createElement('button');
+      okBtn.type = 'button';
+      okBtn.className = 'dlg-btn primary';
+      okBtn.textContent = isEs ? 'Aceptar' : 'OK';
+      actions.append(cancelBtn, okBtn);
+      card.append(heading, input, actions);
+      backdrop.append(card);
+      document.body.append(backdrop);
+
+      let settled = false;
+      const finish = (val) => {
+        if (settled) return;
+        settled = true;
+        backdrop.remove();
+        resolve(val);
+      };
+      okBtn.addEventListener('click', () => finish(input.value));
+      cancelBtn.addEventListener('click', () => finish(null));
+      backdrop.addEventListener('click', (e) => {
+        if (e.target === backdrop) finish(null);
+      });
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          finish(input.value);
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          finish(null);
+        }
+      });
+      requestAnimationFrame(() => {
+        input.focus();
+        input.select();
+      });
+    });
+  }
+
   // --- File Groups & Folder Tree ---
+  const selectedFileKeys = new Set();
+  let lastSelectedFileKey = null;
+  const selectedTreePaths = new Set();
+  let lastSelectedTreePath = null;
+
+  async function groupKeysPrompt(keys) {
+    const list = [...keys].filter(Boolean);
+    if (!list.length) return false;
+    const name = await showInputPrompt(t('newGroupPrompt'));
+    if (!name || !name.trim()) return false;
+    const grp = state.fileGroups.createGroup(name.trim());
+    if (!grp) return false;
+    for (const k of list) state.fileGroups.assignItem(k, grp.id);
+    saveFileGroups();
+    selectedFileKeys.clear();
+    renderFileGroupsPanel();
+    return true;
+  }
+
+  async function groupTreePathsPrompt(paths) {
+    const list = [...paths].filter(Boolean);
+    if (!list.length) return false;
+    const name = await showInputPrompt(t('newGroupPrompt'));
+    if (!name || !name.trim()) return false;
+    const grp = state.fileGroups.createGroup(name.trim());
+    if (!grp) return false;
+    for (const p of list) {
+      await openPathSmart(p);
+      const tab = state.tabs.find((x) => x.filePath === p);
+      state.fileGroups.assignItem(tab ? tabKey(tab) : p, grp.id);
+    }
+    saveFileGroups();
+    selectedTreePaths.clear();
+    renderFileGroupsPanel();
+    renderFolderTree();
+    return true;
+  }
+
   function renderFileGroupsPanel() {
     const host = $('fileGroupsList');
     host.textContent = '';
     const { groups, ungrouped } = state.fileGroups.partition(state.tabs, tabKey);
     const curActive = activeTab();
+    const validKeys = new Set(state.tabs.map(tabKey));
+    for (const k of [...selectedFileKeys]) if (!validKeys.has(k)) selectedFileKeys.delete(k);
+
+    if (selectedFileKeys.size > 0) {
+      const isEs = getLang() === 'es';
+      const bar = document.createElement('div');
+      bar.className = 'fg-selection-bar';
+      const cnt = document.createElement('span');
+      cnt.className = 'fg-sel-count';
+      cnt.textContent = isEs ? `${selectedFileKeys.size} sel.` : `${selectedFileKeys.size} selected`;
+      const grpBtn = document.createElement('button');
+      grpBtn.type = 'button';
+      grpBtn.className = 'fg-sel-btn';
+      grpBtn.textContent = isEs ? 'Agrupar...' : 'Group...';
+      grpBtn.addEventListener('click', () => groupKeysPrompt(selectedFileKeys));
+      const clrBtn = document.createElement('button');
+      clrBtn.type = 'button';
+      clrBtn.className = 'fg-sel-clear';
+      clrBtn.textContent = '×';
+      clrBtn.title = isEs ? 'Limpiar selección' : 'Clear selection';
+      clrBtn.addEventListener('click', () => {
+        selectedFileKeys.clear();
+        renderFileGroupsPanel();
+      });
+      bar.append(cnt, grpBtn, clrBtn);
+      host.append(bar);
+    }
+
+    const visibleKeys = [];
 
     const renderBucket = (title, items, groupObj = null) => {
       const head = document.createElement('div');
@@ -3069,9 +3196,9 @@ boxplot(Sepal.Length ~ Species, data = iris,
         renBtn.className = 'icon-btn';
         renBtn.title = t('renameGroupPrompt');
         renBtn.innerHTML = svg('edit', { size: 12 });
-        renBtn.addEventListener('click', (e) => {
+        renBtn.addEventListener('click', async (e) => {
           e.stopPropagation();
-          const nextName = window.prompt(t('renameGroupPrompt'), groupObj.name);
+          const nextName = await showInputPrompt(t('renameGroupPrompt'), groupObj.name);
           if (nextName && state.fileGroups.renameGroup(groupObj.id, nextName)) {
             saveFileGroups();
             renderFileGroupsPanel();
@@ -3108,8 +3235,10 @@ boxplot(Sepal.Length ~ Species, data = iris,
 
       if (!collapsed) {
         for (const tab of items) {
+          const k = tabKey(tab);
+          visibleKeys.push(k);
           const row = document.createElement('div');
-          row.className = `fg-item${curActive?.id === tab.id ? ' active' : ''}`;
+          row.className = `fg-item${curActive?.id === tab.id ? ' active' : ''}${selectedFileKeys.has(k) ? ' selected' : ''}`;
           const icoName = tab.kind === 'table' ? 'table' : tab.language === 'r' ? 'r-logo' : 'file';
           const icoSpan = document.createElement('span');
           icoSpan.className = 'ico';
@@ -3153,14 +3282,40 @@ boxplot(Sepal.Length ~ Species, data = iris,
             sel.addEventListener('click', (e) => e.stopPropagation());
             sel.addEventListener('change', (e) => {
               e.stopPropagation();
-              state.fileGroups.assignItem(tabKey(tab), sel.value || null);
+              const targets = selectedFileKeys.has(k) && selectedFileKeys.size > 1 ? [...selectedFileKeys] : [k];
+              for (const tk of targets) state.fileGroups.assignItem(tk, sel.value || null);
               saveFileGroups();
               renderFileGroupsPanel();
             });
             row.append(sel);
           }
 
-          row.addEventListener('click', () => {
+          row.addEventListener('click', (e) => {
+            if (e.ctrlKey || e.metaKey) {
+              e.preventDefault();
+              if (selectedFileKeys.has(k)) selectedFileKeys.delete(k);
+              else selectedFileKeys.add(k);
+              lastSelectedFileKey = k;
+              renderFileGroupsPanel();
+              return;
+            }
+            if (e.shiftKey) {
+              e.preventDefault();
+              const anchor = lastSelectedFileKey || (curActive ? tabKey(curActive) : k);
+              const a = visibleKeys.indexOf(anchor);
+              const b = visibleKeys.indexOf(k);
+              if (a >= 0 && b >= 0) {
+                const [lo, hi] = a < b ? [a, b] : [b, a];
+                for (let i = lo; i <= hi; i++) selectedFileKeys.add(visibleKeys[i]);
+              } else {
+                selectedFileKeys.add(k);
+              }
+              lastSelectedFileKey = k;
+              renderFileGroupsPanel();
+              return;
+            }
+            selectedFileKeys.clear();
+            lastSelectedFileKey = k;
             dismissPeekAfterSelection('explorer');
             activateTab(tab.id);
           });
@@ -3168,7 +3323,43 @@ boxplot(Sepal.Length ~ Species, data = iris,
             e.preventDefault();
             e.stopPropagation();
             const isEs = getLang() === 'es';
+            const multi = selectedFileKeys.has(k) && selectedFileKeys.size > 1 ? [...selectedFileKeys] : null;
+            const groupMenuItems = [
+              {
+                icon: 'new-folder',
+                label: multi
+                  ? (isEs ? `Agrupar ${multi.length} seleccionados...` : `Group ${multi.length} Selected...`)
+                  : (isEs ? 'Agrupar en nuevo grupo...' : 'Group in New Group...'),
+                action: () => groupKeysPrompt(multi || [k])
+              },
+              ...(multi
+                ? [
+                    ...state.fileGroups.groups.map((g) => ({
+                      icon: 'folder',
+                      label: isEs ? `Mover ${multi.length} a "${g.name}"` : `Move ${multi.length} to "${g.name}"`,
+                      action: () => {
+                        for (const tk of multi) state.fileGroups.assignItem(tk, g.id);
+                        saveFileGroups();
+                        selectedFileKeys.clear();
+                        renderFileGroupsPanel();
+                      }
+                    })),
+                    {
+                      icon: 'close',
+                      label: isEs ? `Desagrupar ${multi.length} seleccionados` : `Ungroup ${multi.length} Selected`,
+                      action: () => {
+                        for (const tk of multi) state.fileGroups.assignItem(tk, null);
+                        saveFileGroups();
+                        selectedFileKeys.clear();
+                        renderFileGroupsPanel();
+                      }
+                    }
+                  ]
+                : []),
+              { sep: true }
+            ];
             showContextMenu(e.clientX, e.clientY, [
+              ...groupMenuItems,
               { icon: 'file', label: isEs ? 'Abrir / enfocar' : 'Open / Focus', action: () => activateTab(tab.id) },
               { icon: 'edit', label: isEs ? 'Renombrar' : 'Rename', action: () => startInlineTabRename(tab, nameSpan) },
               { icon: 'save', label: isEs ? 'Guardar como...' : 'Save As...', action: () => { activateTab(tab.id); saveFileAction(true); } },
@@ -3275,7 +3466,7 @@ boxplot(Sepal.Length ~ Species, data = iris,
         await openFolderAction();
         return;
       }
-      const name = window.prompt(t(isDir ? 'newFolderPrompt' : 'newFilePrompt'), isDir ? 'data' : 'script.R');
+      const name = await showInputPrompt(t(isDir ? 'newFolderPrompt' : 'newFilePrompt'), isDir ? 'data' : 'script.R');
       if (!name || !name.trim()) return;
       if (isDir) {
         await window.studio.createDir({ dir: targetDir, name: name.trim() });
@@ -3286,6 +3477,32 @@ boxplot(Sepal.Length ~ Species, data = iris,
       await refreshFolderTree();
     };
 
+    if (selectedTreePaths.size > 0) {
+      const isEs = getLang() === 'es';
+      const bar = document.createElement('div');
+      bar.className = 'fg-selection-bar';
+      const cnt = document.createElement('span');
+      cnt.className = 'fg-sel-count';
+      cnt.textContent = isEs ? `${selectedTreePaths.size} sel.` : `${selectedTreePaths.size} selected`;
+      const grpBtn = document.createElement('button');
+      grpBtn.type = 'button';
+      grpBtn.className = 'fg-sel-btn';
+      grpBtn.textContent = isEs ? 'Agrupar...' : 'Group...';
+      grpBtn.addEventListener('click', () => groupTreePathsPrompt(selectedTreePaths));
+      const clrBtn = document.createElement('button');
+      clrBtn.type = 'button';
+      clrBtn.className = 'fg-sel-clear';
+      clrBtn.textContent = '×';
+      clrBtn.title = isEs ? 'Limpiar selección' : 'Clear selection';
+      clrBtn.addEventListener('click', () => {
+        selectedTreePaths.clear();
+        renderFolderTree();
+      });
+      bar.append(cnt, grpBtn, clrBtn);
+      host.append(bar);
+    }
+
+    const visibleFilePaths = [];
     const build = (nodes, parent, depth = 0) => {
       for (const node of nodes || []) {
         if (node.isDir) {
@@ -3335,8 +3552,9 @@ boxplot(Sepal.Length ~ Species, data = iris,
           wrap.append(row, kids);
           parent.append(wrap);
         } else {
+          visibleFilePaths.push(node.path);
           const row = document.createElement('div');
-          row.className = 'fs-row';
+          row.className = `fs-row${selectedTreePaths.has(node.path) ? ' selected' : ''}`;
           row.style.paddingLeft = `${20 + depth * 12}px`;
           const ext = (node.name.split('.').pop() || '').toUpperCase();
           const fIco = isRnoteExt(node.name) ? 'rnote' : isDataBinaryExt(node.name) ? 'database' : isDelimitedExt(node.name) ? 'table' : 'file';
@@ -3370,7 +3588,24 @@ boxplot(Sepal.Length ~ Species, data = iris,
             e.preventDefault();
             e.stopPropagation();
             const isEs = getLang() === 'es';
+            const multi = selectedTreePaths.has(node.path) && selectedTreePaths.size > 1 ? [...selectedTreePaths] : null;
             showContextMenu(e.clientX, e.clientY, [
+              ...(multi
+                ? [
+                    {
+                      icon: 'new-folder',
+                      label: isEs ? `Abrir y agrupar ${multi.length} seleccionados...` : `Open & Group ${multi.length} Selected...`,
+                      action: () => groupTreePathsPrompt(multi)
+                    },
+                    { sep: true }
+                  ]
+                : [
+                    {
+                      icon: 'new-folder',
+                      label: isEs ? 'Abrir y agrupar...' : 'Open & Group...',
+                      action: () => groupTreePathsPrompt([node.path])
+                    }
+                  ]),
               { icon: 'file', label: isEs ? 'Abrir' : 'Open', action: () => openPathSmart(node.path) },
               {
                 icon: 'new-window',
@@ -3409,15 +3644,32 @@ boxplot(Sepal.Length ~ Species, data = iris,
             ]);
           });
           row.addEventListener('click', (e) => {
-            dismissPeekAfterSelection('explorer');
-            if (e.shiftKey) {
+            if (e.ctrlKey || e.metaKey) {
               e.preventDefault();
-              openPathSmart(node.path).then(() => {
-                const opened = state.tabs.find((x) => x.filePath === node.path);
-                if (opened) popoutTabWindow(opened);
-              });
+              if (selectedTreePaths.has(node.path)) selectedTreePaths.delete(node.path);
+              else selectedTreePaths.add(node.path);
+              lastSelectedTreePath = node.path;
+              renderFolderTree();
               return;
             }
+            if (e.shiftKey) {
+              e.preventDefault();
+              const anchor = lastSelectedTreePath || node.path;
+              const a = visibleFilePaths.indexOf(anchor);
+              const b = visibleFilePaths.indexOf(node.path);
+              if (a >= 0 && b >= 0) {
+                const [lo, hi] = a < b ? [a, b] : [b, a];
+                for (let i = lo; i <= hi; i++) selectedTreePaths.add(visibleFilePaths[i]);
+              } else {
+                selectedTreePaths.add(node.path);
+              }
+              lastSelectedTreePath = node.path;
+              renderFolderTree();
+              return;
+            }
+            selectedTreePaths.clear();
+            lastSelectedTreePath = node.path;
+            dismissPeekAfterSelection('explorer');
             openPathSmart(node.path);
           });
           parent.append(row);
@@ -3519,8 +3771,8 @@ boxplot(Sepal.Length ~ Species, data = iris,
   }
 
   // --- R & arf Execution ---
-  async function executeR(code, { require = [], label = '', fromMenu = false } = {}) {
-    if (!String(code || '').trim()) return;
+  async function executeR(code, { require = [], label = '', fromMenu = false, inline = false } = {}) {
+    if (!String(code || '').trim()) return null;
 
     // Auto-save dirty files before execution if configured
     if (state.settings.autoSave === 'onRun' || state.settings.autoSave === 'afterDelay') {
@@ -3536,13 +3788,15 @@ boxplot(Sepal.Length ~ Species, data = iris,
     lastRBlockTime = 0;
 
     // Route ad-hoc runs to interactive arf terminal if user chose arf as run target OR is currently viewing the arf tab
-    if (!fromMenu && (state.runTarget === 'arf' || state.activePanelTab === 'arf') && state.arfAvailable) {
+    if (!inline && !fromMenu && (state.runTarget === 'arf' || state.activePanelTab === 'arf') && state.arfAvailable) {
       openPanelTab('arf');
       if (await ensureArfStarted()) {
         await window.studio.arfSend(code);
-        return;
+        return { ok: true, stdout: '', stderr: '', plots: [] };
       }
     }
+
+    if (!inline) openPanelTab('console');
 
     state.running = true;
     $('btnRun').disabled = true;
@@ -3582,8 +3836,9 @@ boxplot(Sepal.Length ~ Species, data = iris,
     $('btnInterrupt').classList.remove('busy-stop');
 
     if (res.snapshot) applySnapshot(res.snapshot);
-    if (res.plots && res.plots.length) addPlots(res.plots);
-    if (!res.ok && res.stderr && !res.stdout) appendConsole(res.stderr + '\n', 'console-line-err');
+    if (!inline && res.plots && res.plots.length) addPlots(res.plots);
+    if (!inline && !res.ok && res.stderr && !res.stdout) appendConsole(res.stderr + '\n', 'console-line-err');
+    return res;
   }
 
   function extractCodeToRun(all = false) {
@@ -3790,6 +4045,79 @@ boxplot(Sepal.Length ~ Species, data = iris,
   }
 
   // --- Preview, Rich Markdown Viewer (NoteComplete-grade) & Knit ---
+  const previewChunkResults = new Map();
+
+  function renderChunkOutput(chunkEl, stateObj, onDismiss) {
+    if (!chunkEl) return;
+    let out = chunkEl.querySelector('.md-chunk-output');
+    if (!stateObj) {
+      out?.remove();
+      return;
+    }
+    if (!out) {
+      out = document.createElement('div');
+      out.className = 'md-chunk-output';
+      chunkEl.append(out);
+    }
+    out.textContent = '';
+    out.classList.toggle('is-error', Boolean(stateObj.error));
+    out.classList.toggle('is-running', Boolean(stateObj.running));
+
+    const head = document.createElement('div');
+    head.className = 'md-chunk-output-head';
+    const statusSpan = document.createElement('span');
+    statusSpan.className = 'md-chunk-output-status';
+    statusSpan.textContent = stateObj.running ? 'Running...' : stateObj.error ? 'Error' : 'Output';
+    head.append(statusSpan);
+    if (!stateObj.running && onDismiss) {
+      const clearBtn = document.createElement('button');
+      clearBtn.type = 'button';
+      clearBtn.className = 'md-chunk-output-clear';
+      clearBtn.title = 'Clear output';
+      clearBtn.textContent = '×';
+      clearBtn.addEventListener('click', onDismiss);
+      head.append(clearBtn);
+    }
+    out.append(head);
+
+    if (stateObj.running) return;
+
+    const stdout = stripAnsi(stateObj.stdout || '').trimEnd();
+    const stderr = stripAnsi(stateObj.stderr || '').trimEnd();
+    const plots = Array.isArray(stateObj.plots) ? stateObj.plots : [];
+
+    if (stdout) {
+      const pre = document.createElement('pre');
+      pre.className = 'md-chunk-stdout';
+      pre.textContent = stdout;
+      out.append(pre);
+    }
+    if (stderr) {
+      const pre = document.createElement('pre');
+      pre.className = 'md-chunk-stderr';
+      pre.textContent = stderr;
+      out.append(pre);
+    }
+    if (plots.length) {
+      const gallery = document.createElement('div');
+      gallery.className = 'md-chunk-plots';
+      for (const svgStr of plots) {
+        const img = document.createElement('img');
+        img.className = 'md-chunk-plot';
+        img.alt = 'R plot';
+        img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgStr)}`;
+        gallery.append(img);
+      }
+      out.append(gallery);
+    }
+    if (!stdout && !stderr && !plots.length) {
+      const empty = document.createElement('div');
+      empty.className = 'md-chunk-empty';
+      empty.textContent = '(no output)';
+      out.append(empty);
+    }
+  }
+
   function renderLivePreview() {
     const tab = activeTab();
     if (!tab || tab.kind !== 'code') return;
@@ -3824,12 +4152,43 @@ boxplot(Sepal.Length ~ Species, data = iris,
       }
     }
 
-    // Wire Run Chunk buttons
+    // Wire Run Chunk buttons (inline output right under each code block, like NoteComplete)
     for (const btn of $('previewBody').querySelectorAll('[data-run-chunk]')) {
       btn.title = t('runChunkBtn');
-      btn.addEventListener('click', () => {
-        const idx = Number(btn.getAttribute('data-run-chunk'));
-        if (chunks[idx]) executeR(chunks[idx], { label: `Chunk ${idx + 1}` });
+      const idx = Number(btn.getAttribute('data-run-chunk'));
+      const chunkEl = btn.closest('.md-chunk');
+      const key = `${tab.id}:${idx}:${chunks[idx] || ''}`;
+      const saved = previewChunkResults.get(key);
+      if (saved && chunkEl) {
+        renderChunkOutput(chunkEl, saved, () => {
+          previewChunkResults.delete(key);
+          renderChunkOutput(chunkEl, null);
+        });
+      }
+      btn.addEventListener('click', async () => {
+        if (!chunks[idx] || !chunkEl) return;
+        btn.disabled = true;
+        renderChunkOutput(chunkEl, { running: true });
+        try {
+          const res = await executeR(chunks[idx], { label: `Chunk ${idx + 1}`, inline: true });
+          const next = res
+            ? { ok: res.ok, error: !res.ok, stdout: res.stdout || '', stderr: res.stderr || '', plots: res.plots || [] }
+            : { ok: true, error: false, stdout: '', stderr: '', plots: [] };
+          previewChunkResults.set(key, next);
+          renderChunkOutput(chunkEl, next, () => {
+            previewChunkResults.delete(key);
+            renderChunkOutput(chunkEl, null);
+          });
+        } catch (err) {
+          const next = { ok: false, error: true, stdout: '', stderr: String(err?.message || err), plots: [] };
+          previewChunkResults.set(key, next);
+          renderChunkOutput(chunkEl, next, () => {
+            previewChunkResults.delete(key);
+            renderChunkOutput(chunkEl, null);
+          });
+        } finally {
+          btn.disabled = false;
+        }
       });
     }
 
@@ -3860,14 +4219,25 @@ boxplot(Sepal.Length ~ Species, data = iris,
     }
   }
 
+  function applyPreviewWidth() {
+    const pane = $('previewPane');
+    if (!pane || pane.classList.contains('full-viewer')) return;
+    const saved = Number(localStorage.getItem('rcs-preview-ratio'));
+    const ratio = Number.isFinite(saved) && saved >= 0.2 && saved <= 0.8 ? saved : 0.46;
+    pane.style.width = `${(ratio * 100).toFixed(2)}%`;
+  }
+
   function openPreview(mode = 'live') {
     state.previewOpen = true;
     state.previewMode = mode;
     const pane = $('previewPane');
+    const grip = $('previewGrip');
     const edGroups = $('editorGroups');
     pane.hidden = false;
     pane.classList.toggle('full-viewer', mode === 'full');
+    if (grip) grip.hidden = mode === 'full';
     edGroups.hidden = mode === 'full';
+    applyPreviewWidth();
     $('btnPreview').classList.add('active');
     if (mode === 'live' || mode === 'full') {
       renderLivePreview();
@@ -3887,6 +4257,7 @@ boxplot(Sepal.Length ~ Species, data = iris,
     state.previewOpen = false;
     $('previewPane').hidden = true;
     $('previewPane').classList.remove('full-viewer');
+    if ($('previewGrip')) $('previewGrip').hidden = true;
     $('editorGroups').hidden = false;
     $('btnPreview').classList.remove('active');
     state.editors.forEach((ed) => ed?.layout());
@@ -5979,6 +6350,41 @@ boxplot(Sepal.Length ~ Species, data = iris,
     { passive: false, capture: true }
   );
 
+  // Draggable vertical splitter between Editor and Markdown Preview panel
+  const previewGrip = $('previewGrip');
+  if (previewGrip) {
+    previewGrip.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      const pane = $('previewPane');
+      const wrap = pane?.parentElement;
+      if (!pane || !wrap || pane.hidden || pane.classList.contains('full-viewer')) return;
+      previewGrip.classList.add('dragging');
+      const wrapRect = wrap.getBoundingClientRect();
+      const onMove = (ev) => {
+        const rel = (wrapRect.right - ev.clientX) / Math.max(1, wrapRect.width);
+        const ratio = Math.max(0.2, Math.min(0.8, rel));
+        pane.style.width = `${(ratio * 100).toFixed(2)}%`;
+        localStorage.setItem('rcs-preview-ratio', ratio.toFixed(4));
+        state.editors.forEach((ed) => ed?.layout());
+      };
+      const onUp = () => {
+        previewGrip.classList.remove('dragging');
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        state.editors.forEach((ed) => ed?.layout());
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    });
+    previewGrip.addEventListener('dblclick', () => {
+      const pane = $('previewPane');
+      if (!pane || pane.hidden || pane.classList.contains('full-viewer')) return;
+      localStorage.setItem('rcs-preview-ratio', '0.46');
+      pane.style.width = '46%';
+      state.editors.forEach((ed) => ed?.layout());
+    });
+  }
+
   // Draggable vertical splitter between left and right Bottom Dock panes (e.g. arf vs Plots)
   const panelSplitGrip = $('panelSplitGrip');
   if (panelSplitGrip) {
@@ -6126,7 +6532,7 @@ boxplot(Sepal.Length ~ Species, data = iris,
         label: isEs ? 'Nuevo archivo...' : 'New File...',
         action: async () => {
           if (!state.workspaceRoot) return openFolderAction();
-          const name = window.prompt(t('newFilePrompt'), 'script.R');
+          const name = await showInputPrompt(t('newFilePrompt'), 'script.R');
           if (!name || !name.trim()) return;
           const res = await window.studio.createFile({ dir: state.workspaceRoot, name: name.trim(), content: '' });
           if (res?.ok && res.filePath) await openPathSmart(res.filePath);
@@ -6138,7 +6544,7 @@ boxplot(Sepal.Length ~ Species, data = iris,
         label: isEs ? 'Nueva carpeta...' : 'New Folder...',
         action: async () => {
           if (!state.workspaceRoot) return openFolderAction();
-          const name = window.prompt(t('newFolderPrompt'), 'data');
+          const name = await showInputPrompt(t('newFolderPrompt'), 'data');
           if (!name || !name.trim()) return;
           await window.studio.createDir({ dir: state.workspaceRoot, name: name.trim() });
           await refreshFolderTree();
@@ -6267,11 +6673,11 @@ boxplot(Sepal.Length ~ Species, data = iris,
         {
           icon: 'edit',
           label: isEs ? 'Renombrar' : 'Rename',
-          action: () => {
+          action: async () => {
             const ns = itemEl.querySelector('.tab-name');
             if (ns) startInlineTabRename(tab, ns);
             else {
-              const next = window.prompt(t('renamePrompt'), tab.name);
+              const next = await showInputPrompt(t('renamePrompt'), tab.name);
               if (next) applyTabRename(tab, next);
             }
           }
@@ -6368,9 +6774,13 @@ boxplot(Sepal.Length ~ Species, data = iris,
   $('btnWsLoadRData').addEventListener('click', () => handleStudioCommand('load-workspace'));
   $('btnWsSaveRData').addEventListener('click', () => triggerRcmdrCommand('saveWorkspaceAs'));
   $('btnRefreshWs').addEventListener('click', () => handleStudioCommand('refresh-workspace'));
-  $('btnNewFileGroup').addEventListener('click', () => {
-    const name = window.prompt(t('newGroupPrompt'));
-    if (name && state.fileGroups.createGroup(name)) {
+  $('btnNewFileGroup').addEventListener('click', async () => {
+    if (selectedFileKeys.size > 0) {
+      await groupKeysPrompt(selectedFileKeys);
+      return;
+    }
+    const name = await showInputPrompt(t('newGroupPrompt'));
+    if (name && name.trim() && state.fileGroups.createGroup(name.trim())) {
       saveFileGroups();
       renderFileGroupsPanel();
     }
@@ -6381,7 +6791,7 @@ boxplot(Sepal.Length ~ Species, data = iris,
   $('btnOpenFolder').addEventListener('click', openFolderAction);
   $('btnExplorerNewFile').addEventListener('click', async () => {
     if (!state.workspaceRoot) return;
-    const name = window.prompt(t('newFilePrompt'), 'new_script.R');
+    const name = await showInputPrompt(t('newFilePrompt'), 'new_script.R');
     if (name && name.trim()) {
       const created = await window.studio.createFile({ dir: state.workspaceRoot, name: name.trim() });
       await refreshFolderTree();
@@ -6390,7 +6800,7 @@ boxplot(Sepal.Length ~ Species, data = iris,
   });
   $('btnExplorerNewFolder').addEventListener('click', async () => {
     if (!state.workspaceRoot) return;
-    const name = window.prompt(t('newFolderPrompt'), 'data');
+    const name = await showInputPrompt(t('newFolderPrompt'), 'data');
     if (name && name.trim()) {
       await window.studio.createDir({ dir: state.workspaceRoot, name: name.trim() });
       await refreshFolderTree();
