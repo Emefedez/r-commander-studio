@@ -446,8 +446,9 @@ header.titlebar {
 }
 .menubar-sep {
   height: 1px;
-  background: var(--border-subtle);
-  margin: 4px 0;
+  background: var(--border-field);
+  background: color-mix(in srgb, var(--fg-muted) 45%, var(--border-field));
+  margin: 5px 8px;
 }
 
 /* ============================================================================
@@ -4451,7 +4452,12 @@ body.theme-dark .classic-msg-line.is-err { color: #f87171; }
 }
 .classic-popup-item:hover,
 .classic-popup-item.open { background: var(--bg-hover); }
-.classic-popup-sep { height: 1px; background: var(--border); margin: 4px 0; }
+.classic-popup-sep {
+  height: 1px;
+  background: var(--border-field);
+  background: color-mix(in srgb, var(--fg-muted) 45%, var(--border-field));
+  margin: 5px 8px;
+}
 .classic-popup-head {
   padding: 4px 12px;
   font-size: 10.5px;
