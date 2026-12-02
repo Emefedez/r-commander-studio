@@ -4650,7 +4650,7 @@ boxplot(Sepal.Length ~ Species, data = iris,
   }
 
   function openPanelTab(which) {
-    if (state.classicGui && (which === 'problems' || which === 'help')) {
+    if (state.classicGui && (which === 'plots' || which === 'problems' || which === 'help')) {
       setClassicBottomTab(which);
       return;
     }
@@ -7453,7 +7453,7 @@ boxplot(Sepal.Length ~ Species, data = iris,
   function restoreClassicBorrowedPanes() {
     const primary = $('panelPrimaryCol');
     if (!primary) return;
-    for (const id of ['dockProblems', 'dockHelp']) {
+    for (const id of ['dockPlots', 'dockProblems', 'dockHelp']) {
       const el = $(id);
       if (el && el.parentElement !== primary) {
         el.hidden = true;
@@ -7480,7 +7480,8 @@ boxplot(Sepal.Length ~ Species, data = iris,
     if (out) out.hidden = true;
     if (host) {
       host.hidden = false;
-      const pane = $(tab === 'problems' ? 'dockProblems' : 'dockHelp');
+      const paneId = tab === 'plots' ? 'dockPlots' : tab === 'problems' ? 'dockProblems' : 'dockHelp';
+      const pane = $(paneId);
       if (pane) {
         pane.hidden = false;
         host.append(pane);
@@ -7498,7 +7499,7 @@ boxplot(Sepal.Length ~ Species, data = iris,
     localStorage.setItem('rcs-classic-gui', next ? '1' : '0');
     document.body.classList.toggle('classic-gui', next);
     if ($('classicContextBar')) $('classicContextBar').hidden = !next;
-    if ($('classicOutputActions')) $('classicOutputActions').hidden = !next;
+    if ($('classicOutputHead')) $('classicOutputHead').hidden = !next;
     if ($('classicMsgGrip')) $('classicMsgGrip').hidden = !next;
     if ($('classicMessagesPane')) $('classicMessagesPane').hidden = !next;
     if (next) {
