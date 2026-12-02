@@ -4350,6 +4350,14 @@ body.theme-dark .classic-ctx-btn.is-active { color: #60a5fa; }
   flex-shrink: 0;
   overflow: hidden;
 }
+.classic-messages-pane.collapsed {
+  height: 24px !important;
+  min-height: 24px;
+}
+.classic-messages-pane.collapsed .classic-messages-out,
+.classic-messages-pane.collapsed .classic-messages-host {
+  display: none !important;
+}
 body.theme-light.classic-gui .classic-menubar,
 body.theme-light.classic-gui .classic-context-bar {
   background: #eceae4;

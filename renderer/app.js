@@ -4651,6 +4651,7 @@ boxplot(Sepal.Length ~ Species, data = iris,
 
   function openPanelTab(which) {
     if (state.classicGui && (which === 'plots' || which === 'problems' || which === 'help')) {
+      setClassicBottomCollapsed(false);
       setClassicBottomTab(which);
       return;
     }
@@ -7449,6 +7450,19 @@ boxplot(Sepal.Length ~ Species, data = iris,
   }
 
   let classicBottomTab = 'messages';
+  let classicBottomCollapsed = localStorage.getItem('rcs-classic-msg-collapsed') === '1';
+
+  function setClassicBottomCollapsed(collapsed) {
+    classicBottomCollapsed = Boolean(collapsed);
+    localStorage.setItem('rcs-classic-msg-collapsed', classicBottomCollapsed ? '1' : '0');
+    const pane = $('classicMessagesPane');
+    const grip = $('classicMsgGrip');
+    const btn = $('btnClassicToggleMessages');
+    if (pane) pane.classList.toggle('collapsed', classicBottomCollapsed);
+    if (grip && state.classicGui) grip.hidden = classicBottomCollapsed;
+    if (btn) btn.innerHTML = svg(classicBottomCollapsed ? 'chevron-right' : 'chevron-down', { size: 12 });
+    requestAnimationFrame(() => state.editors.forEach((ed) => ed?.layout()));
+  }
 
   function restoreClassicBorrowedPanes() {
     const primary = $('panelPrimaryCol');
@@ -7490,8 +7504,22 @@ boxplot(Sepal.Length ~ Species, data = iris,
   }
 
   for (const b of document.querySelectorAll('.classic-msg-tab')) {
-    b.addEventListener('click', () => setClassicBottomTab(b.dataset.classicTab));
+    b.addEventListener('click', () => {
+      const tab = b.dataset.classicTab;
+      if (tab === classicBottomTab && !classicBottomCollapsed) {
+        setClassicBottomCollapsed(true);
+      } else {
+        setClassicBottomCollapsed(false);
+        setClassicBottomTab(tab);
+      }
+    });
   }
+  $('btnClassicToggleMessages')?.addEventListener('click', () => setClassicBottomCollapsed(!classicBottomCollapsed));
+  $('btnClassicClearOutput')?.addEventListener('click', () => {
+    if ($('consoleOut')) $('consoleOut').textContent = '';
+    lastRBlock = null;
+    lastRBlockTime = 0;
+  });
 
   function toggleClassicGui(force) {
     const next = typeof force === 'boolean' ? force : !state.classicGui;
@@ -7509,6 +7537,7 @@ boxplot(Sepal.Length ~ Species, data = iris,
       }
       openPanelTab('console');
       setClassicBottomTab(classicBottomTab);
+      setClassicBottomCollapsed(classicBottomCollapsed);
     } else {
       restoreClassicBorrowedPanes();
       closeClassicPopups(0);
