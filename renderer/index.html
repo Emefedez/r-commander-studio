@@ -44,6 +44,7 @@
       <button type="button" id="btnDocsCursor" class="top-icon-btn" data-icon="book" data-size="15" data-i18n-title="openDocsBtn"></button>
       <span class="tb-sep"></span>
       <button type="button" id="btnTopCopilot" class="top-icon-btn" data-icon="sparkle" data-size="15" data-i18n-title="copilotToggle"></button>
+      <button type="button" id="btnTopClassicGui" class="top-classic-btn" data-i18n-title="classicGuiToggle"><span class="ico" data-icon="classic-gui" data-size="13"></span><span id="btnTopClassicGuiLabel">Classic</span></button>
       <button type="button" id="btnTopLang" class="top-lang-btn" data-i18n-title="switchLanguage">ES</button>
       <button type="button" id="btnToggleExplorer" class="top-icon-btn" data-icon="sidebar" data-size="15" data-i18n-title="toggleSidebar"></button>
       <button type="button" id="btnToggleRcmdr" class="top-icon-btn" data-icon="sidebar-right" data-size="15" data-i18n-title="toggleRcmdrSidebar"></button>
@@ -61,6 +62,7 @@
       <button type="button" id="actPlots" class="act-btn" data-icon="graph-line" data-size="19" data-i18n-title="dockPlots"></button>
       <button type="button" id="actHelp" class="act-btn" data-icon="book" data-size="19" data-i18n-title="dockHelp"></button>
       <button type="button" id="actCopilot" class="act-btn" data-icon="sparkle" data-size="19" data-i18n-title="copilotToggle"></button>
+      <button type="button" id="actClassicGui" class="act-btn" data-icon="classic-gui" data-size="19" data-i18n-title="classicGuiToggle"></button>
       <span class="spacer"></span>
       <button type="button" id="actGuide" class="act-btn act-guide-btn" data-icon="question" data-size="19" data-i18n-title="guideBtnTitle" aria-label="Guide"></button>
       <button type="button" id="actTheme" class="act-btn" data-icon="moon" data-size="18" data-i18n-title="toggleTheme"></button>
@@ -130,6 +132,46 @@
 
     <!-- Center Editor + Bottom Panel Stack -->
     <main class="center-stack" id="centerStack">
+      <!-- Classic R Commander GUI Menu Bar & Context Toolbar -->
+      <div id="classicMenuBar" class="classic-menubar" hidden>
+        <div id="classicMenuItems" class="classic-menu-items"></div>
+        <span class="spacer"></span>
+        <div class="classic-menu-right">
+          <button type="button" id="btnClassicPreview" class="classic-mini-btn" data-icon="preview" data-size="13" data-i18n-title="preview"></button>
+          <button type="button" id="btnClassicTheme" class="classic-mini-btn" data-icon="moon" data-size="13" data-i18n-title="toggleTheme"></button>
+          <button type="button" id="btnClassicExit" class="classic-mini-btn" data-i18n="classicExit">Vista Studio</button>
+        </div>
+      </div>
+      <div id="classicContextBar" class="classic-context-bar" hidden>
+        <span class="classic-r-badge" data-icon="r-logo" data-size="15"></span>
+        <span class="classic-ctx-label" data-i18n="classicDatasetLabel">Conjunto de datos:</span>
+        <button type="button" id="btnClassicDataset" class="classic-ctx-btn is-empty">
+          <span class="ico" data-icon="database" data-size="12"></span>
+          <span id="classicDatasetText" data-i18n="classicNoDataset">&lt;No hay conjunto de datos activo&gt;</span>
+        </button>
+        <button type="button" id="btnClassicEditDataset" class="classic-action-btn">
+          <span class="ico" data-icon="edit" data-size="12"></span>
+          <span data-i18n="classicEditDataset">Editar conjunto de datos</span>
+        </button>
+        <button type="button" id="btnClassicViewDataset" class="classic-action-btn">
+          <span class="ico" data-icon="eye" data-size="12"></span>
+          <span data-i18n="classicViewDataset">Visualizar conjunto de datos</span>
+        </button>
+        <span class="classic-ctx-label" data-i18n="classicModelLabel">Modelo:</span>
+        <button type="button" id="btnClassicModel" class="classic-ctx-btn is-empty">
+          <span class="ico" data-icon="pulse" data-size="12"></span>
+          <span id="classicModelText" data-i18n="classicNoModel">&lt;No hay modelo activo&gt;</span>
+        </button>
+        <span class="spacer"></span>
+        <button type="button" id="btnClassicSubmit" class="classic-submit-btn">
+          <span class="ico" data-icon="play" data-size="12"></span>
+          <span data-i18n="classicSubmit">Ejecutar</span>
+        </button>
+        <button type="button" id="btnClassicSubmitAll" class="classic-action-btn" data-i18n-title="classicSubmitAll">
+          <span class="ico" data-icon="play-all" data-size="12"></span>
+        </button>
+      </div>
+
       <!-- Restore Last Session Banner -->
       <div id="restoreSessionBar" class="restore-session-bar" hidden>
         <span class="ico" data-icon="history" data-size="14"></span>
@@ -340,6 +382,16 @@
           </div>
         </section>
       </div>
+
+      <div class="h-grip" id="classicMsgGrip" hidden></div>
+      <section id="classicMessagesPane" class="classic-messages-pane" hidden>
+        <div class="classic-messages-head">
+          <span data-i18n="classicMessages">Mensajes</span>
+          <span class="spacer"></span>
+          <button type="button" id="btnClassicClearMessages" class="icon-btn" data-icon="clear" data-size="12" data-i18n-title="clear"></button>
+        </div>
+        <div id="classicMessagesOut" class="classic-messages-out"></div>
+      </section>
     </main>
 
     <!-- Right Dock (hosts R Commander sidebar by default) -->

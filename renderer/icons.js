@@ -43,6 +43,7 @@
     terminal: `<rect x="2" y="2.5" width="12" height="11" ${S}/><polyline points="4.5,6.2 7,8.2 4.5,10.2" ${S}/><path d="M8.5 10.2h3" ${S}/>`,
     'list-summary': `<path d="M3 4h10M3 8h7M3 12h9" ${S}/>`,
     history: `<circle cx="8" cy="8" r="5.5" ${S}/><polyline points="8,4.8 8,8 10.5,9.6" ${S}/>`,
+    'classic-gui': `<rect x="2" y="2.2" width="12" height="11.6" rx="1" ${S}/><path d="M2 5.2h12M2 9.8h12M2 11.8h12" ${S}/>`,
     'word-wrap': `<path d="M2.5 4h11M2.5 8h8.5a2 2 0 0 1 0 4H7.5M2.5 12h2.5" ${S}/><polyline points="9,10.5 7.2,12 9,13.5" ${S}/>`,
     truncate: `<path d="M2.5 4h11M2.5 7.5h7M2.5 11h11" ${S}/><circle cx="11.5" cy="7.5" r="0.8" fill="currentColor"/><circle cx="13.5" cy="7.5" r="0.8" fill="currentColor"/>`,
     'panel-bottom': `<rect x="2" y="2.5" width="12" height="11" ${S}/><rect x="2" y="9.5" width="12" height="4" fill="currentColor" fill-opacity="0.35"/>`,

@@ -48,13 +48,15 @@
   }
 
   class StudioSetupWizard {
-    constructor({ getSettings, onSave, onPreviewTheme, getLang, onSetLang, onSetAiProvider, getVersion }) {
+    constructor({ getSettings, onSave, onPreviewTheme, getLang, onSetLang, onSetAiProvider, getClassicGui, onSetClassicGui, getVersion }) {
       this.getSettings = getSettings;
       this.onSave = onSave;
       this.onPreviewTheme = onPreviewTheme;
       this.getLang = getLang;
       this.onSetLang = onSetLang;
       this.onSetAiProvider = onSetAiProvider;
+      this.getClassicGui = getClassicGui || (() => false);
+      this.onSetClassicGui = onSetClassicGui || null;
       this.getVersion = getVersion || (() => '');
 
       this.backdrop = document.getElementById('wizardBackdrop');
@@ -283,6 +285,29 @@
         grid.append(btn);
       }
       sec.append(grid);
+
+      const ifaceSec = this._section(t('wizardInterfaceHeading'), t('wizardInterfaceHint'));
+      const ifaceGrid = document.createElement('div');
+      ifaceGrid.className = 'wizard-choice-grid';
+      const isClassic = Boolean(this.getClassicGui());
+      const ifaceOpts = [
+        { id: 'studio', name: 'R Commander Studio', sub: t('wizardInterfaceStudioSub') },
+        { id: 'classic', name: 'Classic R Commander', sub: t('wizardInterfaceClassicSub') }
+      ];
+      for (const opt of ifaceOpts) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        const active = (opt.id === 'classic') === isClassic;
+        btn.className = `wizard-choice${active ? ' selected' : ''}`;
+        btn.innerHTML = `<span class="wizard-choice-title">${esc(opt.name)}</span><span class="wizard-choice-sub">${esc(opt.sub)}</span>`;
+        btn.addEventListener('click', () => {
+          this.onSetClassicGui?.(opt.id === 'classic');
+          for (const el of ifaceGrid.querySelectorAll('.wizard-choice')) el.classList.remove('selected');
+          btn.classList.add('selected');
+        });
+        ifaceGrid.append(btn);
+      }
+      ifaceSec.append(ifaceGrid);
     }
 
     // --- LSP / languageserver ------------------------------------------------------------------

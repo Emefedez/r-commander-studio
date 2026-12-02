@@ -1005,6 +1005,7 @@ boxplot(Sepal.Length ~ Species, data = iris,
     await window.studio.setLanguage(clean);
     menuBar.render();
     renderRcmdrTree();
+    if (state.classicGui) renderClassicMenuBar?.();
     renderWorkspace();
     renderFileGroupsPanel();
     renderFolderTree();
@@ -1044,6 +1045,7 @@ boxplot(Sepal.Length ~ Species, data = iris,
     const dsLabel = getLang() === 'es' ? 'Conjunto de datos' : 'Data set';
     const modLabel = getLang() === 'es' ? 'Modelo' : 'Model';
     $('statusRcmdrCtx').textContent = `R Commander: ${dsLabel}: ${state.activeDataset || '-'} | ${modLabel}: ${state.activeModel || '-'}`;
+    syncClassicContextBar?.();
 
     const recTab =
       state.tabs.find((x) => x.id === state.recordingDocs.rmd) ||
@@ -5357,6 +5359,8 @@ boxplot(Sepal.Length ~ Species, data = iris,
       copilot.selectedProvider = id;
       copilot.refreshProviders?.();
     },
+    getClassicGui: () => Boolean(state.classicGui),
+    onSetClassicGui: (on) => toggleClassicGui(Boolean(on)),
     getVersion: () => state.appVersion || ''
   });
 
@@ -7080,6 +7084,445 @@ boxplot(Sepal.Length ~ Species, data = iris,
     showToast(state.runTarget === 'arf' ? t('runTargetArf') : t('runTargetR'));
   });
 
+  // --- Classic R Commander GUI Mode (with tabs, dark mode, LSP, syntax & preview) ---
+  state.classicGui = localStorage.getItem('rcs-classic-gui') === '1';
+  let classicMsgSeq = 0;
+  let classicPopups = [];
+
+  function closeClassicPopups(fromLevel = 0) {
+    while (classicPopups.length > fromLevel) {
+      const pop = classicPopups.pop();
+      pop?.remove();
+    }
+    if (fromLevel === 0) {
+      for (const b of document.querySelectorAll('.classic-menu-btn.open')) b.classList.remove('open');
+    }
+  }
+
+  document.addEventListener('pointerdown', (e) => {
+    if (!classicPopups.length) return;
+    if (e.target.closest('.classic-popup, .classic-menu-btn, #btnClassicDataset, #btnClassicModel')) return;
+    closeClassicPopups(0);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && classicPopups.length) closeClassicPopups(0);
+  });
+
+  function appendClassicMessage(text, kind = 'note') {
+    const out = $('classicMessagesOut');
+    if (!out || !text) return;
+    classicMsgSeq += 1;
+    const isEs = getLang() === 'es';
+    const prefix =
+      kind === 'err'
+        ? isEs ? 'ERROR' : 'ERROR'
+        : kind === 'warn'
+          ? isEs ? 'AVISO' : 'WARNING'
+          : isEs ? 'NOTA' : 'NOTE';
+    const line = document.createElement('div');
+    line.className = `classic-msg-line${kind === 'err' ? ' is-err' : kind === 'warn' ? ' is-warn' : ''}`;
+    line.textContent = `[${classicMsgSeq}] ${prefix}: ${String(text).trim()}`;
+    out.append(line);
+    out.scrollTop = out.scrollHeight;
+  }
+
+  function syncClassicContextBar() {
+    const dsBtn = $('btnClassicDataset');
+    const dsTxt = $('classicDatasetText');
+    const modBtn = $('btnClassicModel');
+    const modTxt = $('classicModelText');
+    if (dsBtn && dsTxt) {
+      const hasDs = Boolean(state.activeDataset);
+      dsTxt.textContent = hasDs ? state.activeDataset : t('classicNoDataset');
+      dsBtn.classList.toggle('is-empty', !hasDs);
+      dsBtn.classList.toggle('is-active', hasDs);
+    }
+    if (modBtn && modTxt) {
+      const hasMod = Boolean(state.activeModel);
+      modTxt.textContent = hasMod ? state.activeModel : t('classicNoModel');
+      modBtn.classList.toggle('is-empty', !hasMod);
+      modBtn.classList.toggle('is-active', hasMod);
+    }
+    const topBtn = $('btnTopClassicGui');
+    const topLbl = $('btnTopClassicGuiLabel');
+    if (topBtn) topBtn.classList.toggle('active', Boolean(state.classicGui));
+    if (topLbl) topLbl.textContent = state.classicGui ? (getLang() === 'es' ? 'Studio' : 'Studio') : (getLang() === 'es' ? 'Clásico' : 'Classic');
+    const actBtn = $('actClassicGui');
+    if (actBtn) actBtn.classList.toggle('active', Boolean(state.classicGui));
+  }
+
+  function openClassicMenuPopup(items, anchorRect, level = 0) {
+    closeClassicPopups(level);
+    const pop = document.createElement('div');
+    pop.className = 'classic-popup';
+    for (const item of items) {
+      if (item.sep) {
+        const sep = document.createElement('div');
+        sep.className = 'classic-popup-sep';
+        pop.append(sep);
+        continue;
+      }
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'classic-popup-item';
+      const lbl = document.createElement('span');
+      lbl.textContent = item.label;
+      btn.append(lbl);
+      if (item.children && item.children.length) {
+        const chev = document.createElement('span');
+        chev.className = 'ico';
+        chev.innerHTML = svg('chevron-right', { size: 11 });
+        btn.append(chev);
+        const openSub = () => {
+          for (const sib of pop.querySelectorAll('.classic-popup-item.open')) sib.classList.remove('open');
+          btn.classList.add('open');
+          openClassicMenuPopup(item.children, btn.getBoundingClientRect(), level + 1);
+        };
+        btn.addEventListener('mouseenter', openSub);
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openSub();
+        });
+      } else {
+        btn.addEventListener('mouseenter', () => closeClassicPopups(level + 1));
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          closeClassicPopups(0);
+          item.action?.();
+        });
+      }
+      pop.append(btn);
+    }
+    document.body.append(pop);
+    const pr = pop.getBoundingClientRect();
+    let left = level === 0 ? anchorRect.left : anchorRect.right - 2;
+    let top = level === 0 ? anchorRect.bottom + 2 : anchorRect.top;
+    if (left + pr.width > window.innerWidth - 6) {
+      left = level === 0 ? Math.max(6, window.innerWidth - pr.width - 6) : Math.max(6, anchorRect.left - pr.width + 2);
+    }
+    if (top + pr.height > window.innerHeight - 6) {
+      top = Math.max(6, window.innerHeight - pr.height - 6);
+    }
+    pop.style.left = `${Math.round(left)}px`;
+    pop.style.top = `${Math.round(top)}px`;
+    classicPopups.push(pop);
+  }
+
+  function treeNodesToClassicItems(nodes) {
+    const out = [];
+    for (const node of nodes || []) {
+      const label = getLabel(node);
+      if (!label) continue;
+      if (node.children && node.children.length) {
+        out.push({ label, children: treeNodesToClassicItems(node.children) });
+      } else if (node.id) {
+        out.push({
+          label,
+          action: () => {
+            appendClassicMessage(label, 'note');
+            triggerRcmdrCommand(node.id);
+          }
+        });
+      }
+    }
+    return out;
+  }
+
+  function renderClassicMenuBar() {
+    const host = $('classicMenuItems');
+    if (!host) return;
+    host.textContent = '';
+    const isEs = getLang() === 'es';
+    const fileItems = [
+      { label: isEs ? 'Nuevo script R' : 'New R Script', action: () => handleStudioCommand('new-r') },
+      { label: isEs ? 'Nuevo R Markdown (.Rmd)' : 'New R Markdown (.Rmd)', action: () => handleStudioCommand('new-rmd') },
+      { sep: true },
+      { label: isEs ? 'Abrir archivo...' : 'Open File...', action: () => handleStudioCommand('open') },
+      { label: isEs ? 'Abrir carpeta...' : 'Open Folder...', action: () => openFolderAction() },
+      { label: isEs ? 'Guardar' : 'Save', action: () => saveFileAction(false) },
+      { label: isEs ? 'Guardar como...' : 'Save As...', action: () => saveFileAction(true) },
+      { sep: true },
+      { label: isEs ? 'Cargar espacio de trabajo (.RData)...' : 'Load Workspace (.RData)...', action: () => handleStudioCommand('load-workspace') },
+      { label: isEs ? 'Guardar espacio de trabajo...' : 'Save Workspace...', action: () => triggerRcmdrCommand('saveWorkspaceAs') },
+      { sep: true },
+      { label: isEs ? 'Vista previa Markdown' : 'Markdown Preview', action: () => (state.previewOpen ? closePreview() : openPreview('live')) },
+      { label: isEs ? 'Compilar R Markdown (Knit)' : 'Knit R Markdown', action: () => knitCurrentRmd() }
+    ];
+    const editItems = [
+      { label: isEs ? 'Deshacer' : 'Undo', action: () => state.editors[state.focusedGroup]?.trigger('classic', 'undo', null) },
+      { label: isEs ? 'Rehacer' : 'Redo', action: () => state.editors[state.focusedGroup]?.trigger('classic', 'redo', null) },
+      { sep: true },
+      { label: isEs ? 'Buscar' : 'Find', action: () => state.editors[state.focusedGroup]?.trigger('classic', 'actions.find', null) },
+      { label: isEs ? 'Reemplazar' : 'Replace', action: () => state.editors[state.focusedGroup]?.trigger('classic', 'editor.action.startFindReplaceAction', null) },
+      { sep: true },
+      { label: isEs ? 'Ejecutar línea / selección' : 'Submit Line / Selection', action: () => executeR(extractCodeToRun(false)) },
+      { label: isEs ? 'Ejecutar todo' : 'Submit All', action: () => executeR(extractCodeToRun(true)) }
+    ];
+    const menus = [
+      { label: isEs ? 'Fichero' : 'File', items: fileItems },
+      { label: isEs ? 'Editar' : 'Edit', items: editItems },
+      ...(state.tree || []).map((cat) => ({ label: getLabel(cat), items: treeNodesToClassicItems(cat.children || []) }))
+    ];
+    for (const m of menus) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'classic-menu-btn';
+      btn.textContent = m.label;
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const wasOpen = btn.classList.contains('open');
+        closeClassicPopups(0);
+        if (!wasOpen) {
+          btn.classList.add('open');
+          openClassicMenuPopup(m.items, btn.getBoundingClientRect(), 0);
+        }
+      });
+      btn.addEventListener('mouseenter', () => {
+        if (classicPopups.length && !btn.classList.contains('open')) {
+          closeClassicPopups(0);
+          btn.classList.add('open');
+          openClassicMenuPopup(m.items, btn.getBoundingClientRect(), 0);
+        }
+      });
+      host.append(btn);
+    }
+  }
+
+  function openClassicDatasetPicker(anchorEl) {
+    closeClassicPopups(0);
+    const isEs = getLang() === 'es';
+    const pop = document.createElement('div');
+    pop.className = 'classic-popup';
+    const head = document.createElement('div');
+    head.className = 'classic-popup-head';
+    head.textContent = isEs ? 'Conjuntos de datos en entorno' : 'Data sets in environment';
+    pop.append(head);
+
+    const dsEntries = Object.values(state.snapshot?.datasets || {});
+    if (!dsEntries.length) {
+      const empty = document.createElement('div');
+      empty.className = 'classic-picker-row';
+      empty.textContent = t('classicNoDataset');
+      pop.append(empty);
+    } else {
+      for (const ds of dsEntries) {
+        const row = document.createElement('div');
+        row.className = `classic-picker-row${ds.name === state.activeDataset ? ' active' : ''}`;
+        const nameBtn = document.createElement('button');
+        nameBtn.type = 'button';
+        nameBtn.className = 'classic-picker-name';
+        nameBtn.textContent = ds.name;
+        nameBtn.title = isEs ? `Activar ${ds.name}` : `Set ${ds.name} active`;
+        nameBtn.addEventListener('click', () => {
+          state.activeDataset = ds.name;
+          refreshStatusBar();
+          renderWorkspace();
+          appendClassicMessage(isEs ? `Conjunto de datos activo: ${ds.name}` : `Active data set: ${ds.name}`, 'note');
+          closeClassicPopups(0);
+        });
+        const meta = document.createElement('span');
+        meta.className = 'classic-picker-meta';
+        meta.textContent = `${ds.rows}x${ds.columns}`;
+        const acts = document.createElement('div');
+        acts.className = 'classic-picker-acts';
+        const mkAct = (label, fn) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'classic-picker-act';
+          b.textContent = label;
+          b.addEventListener('click', (e) => {
+            e.stopPropagation();
+            state.activeDataset = ds.name;
+            refreshStatusBar();
+            closeClassicPopups(0);
+            fn();
+          });
+          return b;
+        };
+        acts.append(
+          mkAct(isEs ? 'Ver' : 'View', () => openRTableTab({ objectName: ds.name, title: ds.name, editable: false })),
+          mkAct(isEs ? 'Editar' : 'Edit', () => openRTableTab({ objectName: ds.name, title: ds.name, editable: true })),
+          mkAct(isEs ? 'Resumen' : 'Sum', () => executeR(`summary(${ds.name})`, { label: `summary(${ds.name})`, fromMenu: true }))
+        );
+        row.append(nameBtn, meta, acts);
+        pop.append(row);
+      }
+    }
+
+    const sep = document.createElement('div');
+    sep.className = 'classic-popup-sep';
+    pop.append(sep);
+    const footerActions = [
+      { label: isEs ? 'Cargar conjunto de datos (.RData)...' : 'Load data set (.RData)...', action: () => handleStudioCommand('load-workspace') },
+      { label: isEs ? 'Importar datos (CSV / texto / Excel)...' : 'Import data (CSV / text / Excel)...', action: () => triggerRcmdrCommand('readDataSet') },
+      { label: isEs ? 'Nuevo conjunto de datos...' : 'New data set...', action: () => triggerRcmdrCommand('newDataSet') }
+    ];
+    for (const a of footerActions) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'classic-popup-item';
+      b.textContent = a.label;
+      b.addEventListener('click', () => {
+        closeClassicPopups(0);
+        a.action();
+      });
+      pop.append(b);
+    }
+
+    document.body.append(pop);
+    const r = anchorEl.getBoundingClientRect();
+    const pr = pop.getBoundingClientRect();
+    pop.style.left = `${Math.max(6, Math.min(r.left, window.innerWidth - pr.width - 6))}px`;
+    pop.style.top = `${Math.round(r.bottom + 2)}px`;
+    classicPopups.push(pop);
+  }
+
+  function openClassicModelPicker(anchorEl) {
+    closeClassicPopups(0);
+    const isEs = getLang() === 'es';
+    const pop = document.createElement('div');
+    pop.className = 'classic-popup';
+    const head = document.createElement('div');
+    head.className = 'classic-popup-head';
+    head.textContent = isEs ? 'Modelos en entorno' : 'Models in environment';
+    pop.append(head);
+
+    const models = state.snapshot?.models || [];
+    if (!models.length) {
+      const empty = document.createElement('div');
+      empty.className = 'classic-picker-row';
+      empty.textContent = t('classicNoModel');
+      pop.append(empty);
+    } else {
+      for (const m of models) {
+        const row = document.createElement('div');
+        row.className = `classic-picker-row${m.name === state.activeModel ? ' active' : ''}`;
+        const nameBtn = document.createElement('button');
+        nameBtn.type = 'button';
+        nameBtn.className = 'classic-picker-name';
+        nameBtn.textContent = m.name;
+        nameBtn.addEventListener('click', () => {
+          state.activeModel = m.name;
+          refreshStatusBar();
+          renderWorkspace();
+          appendClassicMessage(isEs ? `Modelo activo: ${m.name}` : `Active model: ${m.name}`, 'note');
+          closeClassicPopups(0);
+        });
+        const meta = document.createElement('span');
+        meta.className = 'classic-picker-meta';
+        meta.textContent = m.class || '';
+        const acts = document.createElement('div');
+        acts.className = 'classic-picker-acts';
+        const mkAct = (label, code) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'classic-picker-act';
+          b.textContent = label;
+          b.addEventListener('click', (e) => {
+            e.stopPropagation();
+            state.activeModel = m.name;
+            refreshStatusBar();
+            closeClassicPopups(0);
+            executeR(code, { label: `${label}(${m.name})`, fromMenu: true });
+          });
+          return b;
+        };
+        acts.append(
+          mkAct('summary', `summary(${m.name})`),
+          mkAct('anova', `anova(${m.name})`),
+          mkAct(isEs ? 'Gráf.' : 'Plot', `oldpar <- par(mfrow=c(2,2)); plot(${m.name}); par(oldpar)`)
+        );
+        row.append(nameBtn, meta, acts);
+        pop.append(row);
+      }
+    }
+
+    document.body.append(pop);
+    const r = anchorEl.getBoundingClientRect();
+    const pr = pop.getBoundingClientRect();
+    pop.style.left = `${Math.max(6, Math.min(r.left, window.innerWidth - pr.width - 6))}px`;
+    pop.style.top = `${Math.round(r.bottom + 2)}px`;
+    classicPopups.push(pop);
+  }
+
+  function toggleClassicGui(force) {
+    const next = typeof force === 'boolean' ? force : !state.classicGui;
+    state.classicGui = next;
+    localStorage.setItem('rcs-classic-gui', next ? '1' : '0');
+    document.body.classList.toggle('classic-gui', next);
+    if ($('classicMenuBar')) $('classicMenuBar').hidden = !next;
+    if ($('classicContextBar')) $('classicContextBar').hidden = !next;
+    if ($('classicMsgGrip')) $('classicMsgGrip').hidden = !next;
+    if ($('classicMessagesPane')) $('classicMessagesPane').hidden = !next;
+    if (next) {
+      const savedH = Number(localStorage.getItem('rcs-classic-msg-height'));
+      if (Number.isFinite(savedH) && savedH >= 60 && $('classicMessagesPane')) {
+        $('classicMessagesPane').style.height = `${Math.round(savedH)}px`;
+      }
+      renderClassicMenuBar();
+      openPanelTab('console');
+    } else {
+      closeClassicPopups(0);
+      applyWorkbenchLayout();
+    }
+    syncClassicContextBar();
+    requestAnimationFrame(() => state.editors.forEach((ed) => ed?.layout()));
+  }
+
+  $('actClassicGui')?.addEventListener('click', () => toggleClassicGui());
+  $('btnTopClassicGui')?.addEventListener('click', () => toggleClassicGui());
+  $('btnClassicExit')?.addEventListener('click', () => toggleClassicGui(false));
+  $('btnClassicTheme')?.addEventListener('click', () => handleStudioCommand('toggle-theme'));
+  $('btnClassicPreview')?.addEventListener('click', () => (state.previewOpen ? closePreview() : openPreview('live')));
+  $('btnClassicDataset')?.addEventListener('click', (e) => openClassicDatasetPicker(e.currentTarget));
+  $('btnClassicModel')?.addEventListener('click', (e) => openClassicModelPicker(e.currentTarget));
+  $('btnClassicEditDataset')?.addEventListener('click', () => {
+    if (state.activeDataset) openRTableTab({ objectName: state.activeDataset, title: state.activeDataset, editable: true });
+    else openClassicDatasetPicker($('btnClassicDataset'));
+  });
+  $('btnClassicViewDataset')?.addEventListener('click', (e) => {
+    if (!state.activeDataset) {
+      openClassicDatasetPicker($('btnClassicDataset'));
+      return;
+    }
+    if (e.shiftKey) popoutDatasetWindow(state.activeDataset);
+    else openRTableTab({ objectName: state.activeDataset, title: state.activeDataset, editable: false });
+  });
+  $('btnClassicSubmit')?.addEventListener('click', () => executeR(extractCodeToRun(false)));
+  $('btnClassicSubmitAll')?.addEventListener('click', () => executeR(extractCodeToRun(true)));
+  $('btnClassicClearMessages')?.addEventListener('click', () => {
+    if ($('classicMessagesOut')) $('classicMessagesOut').textContent = '';
+    classicMsgSeq = 0;
+  });
+
+  // Draggable horizontal splitter to resize Classic "Mensajes" pane relative to editor & output
+  const classicMsgGrip = $('classicMsgGrip');
+  if (classicMsgGrip) {
+    classicMsgGrip.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      const pane = $('classicMessagesPane');
+      if (!pane || pane.hidden) return;
+      classicMsgGrip.classList.add('dragging');
+      const startY = e.clientY;
+      const startH = pane.getBoundingClientRect().height;
+      const maxH = Math.max(160, Math.round(window.innerHeight * 0.55));
+      const onMove = (ev) => {
+        const nextH = Math.max(60, Math.min(maxH, startH + (startY - ev.clientY)));
+        pane.style.height = `${Math.round(nextH)}px`;
+        localStorage.setItem('rcs-classic-msg-height', String(Math.round(nextH)));
+        state.editors.forEach((ed) => ed?.layout());
+      };
+      const onUp = () => {
+        classicMsgGrip.classList.remove('dragging');
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        state.editors.forEach((ed) => ed?.layout());
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    });
+  }
+
   // Automation hooks for real screenshot capture
   window.__STUDIO_DEBUG__ = {
     applyTheme,
@@ -7095,6 +7538,7 @@ boxplot(Sepal.Length ~ Species, data = iris,
     openRDocs,
     createCodeTab,
     applyWorkbenchLayout,
+    toggleClassicGui,
     state
   };
 
@@ -7102,6 +7546,10 @@ boxplot(Sepal.Length ~ Species, data = iris,
     t('consoleReady', state.rVersion ? `R ${state.rVersion}` : t('statusRNotFound'), init.rcmdrCount) + '\n',
     'console-line-meta'
   );
+  appendClassicMessage(state.rVersion ? `R Version ${state.rVersion}` : t('statusRNotFound'), 'note');
+  appendClassicMessage(`R Commander Studio (${init.rcmdrCount} commands)`, 'note');
+  if (state.classicGui) toggleClassicGui(true);
+  else syncClassicContextBar();
 
   // First launch: open the Setup Wizard once the workbench is fully rendered.
   if (!isSetupComplete()) {
