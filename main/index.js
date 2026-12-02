@@ -289,6 +289,16 @@ function createWindow() {
       return;
     }
     const k = String(input.key || '').toLowerCase();
+    let command;
+    if (k === 's') command = input.shift ? 'save-as' : 'save';
+    if (!input.shift && k === 'x') command = 'cut';
+    if (!input.shift && k === 'v') command = 'paste';
+    if (command) {
+      // Consume the shortcut before either Chromium or the native menu handles it.
+      event.preventDefault();
+      if (!input.isAutoRepeat || command === 'paste') sendToRenderer('menu:command', command);
+      return;
+    }
     if (k === 't') {
       event.preventDefault();
       sendToRenderer('menu:command', input.shift ? 'reopen-closed-tab' : 'new-r');
@@ -374,6 +384,8 @@ function registerIpc() {
     clipboard.writeText(String(text ?? ''));
     return true;
   });
+  ipcMain.handle('clipboard:cutFocused', (event) => event.sender.cut());
+  ipcMain.handle('clipboard:pasteFocused', (event) => event.sender.paste());
 
   // --- File & Workspace Explorer I/O ---
   ipcMain.handle('file:open', async (_e, opts) => {

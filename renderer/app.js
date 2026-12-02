@@ -5085,13 +5085,13 @@ boxplot(Sepal.Length ~ Species, data = iris,
         state.editors[state.focusedGroup]?.trigger('menu', cmd === 'find' ? 'actions.find' : cmd, null);
         break;
       case 'cut':
-        performClipboardAction('cut');
+        await performClipboardAction('cut');
         break;
       case 'copy':
         performClipboardAction('copy');
         break;
       case 'paste':
-        performClipboardAction('paste');
+        await performClipboardAction('paste');
         break;
       case 'select-all': {
         const ae = document.activeElement;
@@ -5517,7 +5517,7 @@ boxplot(Sepal.Length ~ Species, data = iris,
     return true;
   }
 
-  function cutFromMonaco(ed) {
+  async function cutFromMonaco(ed) {
     const model = ed?.getModel?.();
     const sels = ed?.getSelections?.();
     if (!model || !sels || !sels.length) return false;
@@ -5543,7 +5543,9 @@ boxplot(Sepal.Length ~ Species, data = iris,
       }
     }
     if (!parts.length) return false;
-    writeClipboardText(parts.join('\n'));
+    const version = model.getVersionId();
+    if (!(await writeClipboardText(parts.join(model.getEOL())))) return false;
+    if (ed.getModel() !== model || model.getVersionId() !== version) return false;
     ed.pushUndoStop();
     ed.executeEdits('clipboard-cut', edits);
     ed.pushUndoStop();
@@ -5551,61 +5553,37 @@ boxplot(Sepal.Length ~ Species, data = iris,
   }
 
   async function pasteIntoMonaco(ed) {
-    if (!ed?.getModel?.()) return false;
+    const model = ed.getModel();
+    if (!model) return false;
     const text = await readClipboardText();
-    if (!text) return false;
-    ed.focus();
+    if (!text || !ed.hasTextFocus() || ed.getModel() !== model) return false;
     ed.trigger('keyboard', 'paste', { text });
     return true;
   }
 
   async function performClipboardAction(kind) {
     const ed = state.editors[state.focusedGroup];
-    if (ed?.hasTextFocus?.()) {
+    if (ed?.hasTextFocus()) {
       if (kind === 'copy') return copyFromMonaco(ed);
       if (kind === 'cut') return cutFromMonaco(ed);
-      if (kind === 'paste') return pasteIntoMonaco(ed);
-    }
-    const ae = document.activeElement;
-    if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA') && !ae.closest?.('.monaco-editor .inputarea')) {
-      const start = ae.selectionStart ?? 0;
-      const end = ae.selectionEnd ?? 0;
-      if (kind === 'copy') {
-        if (end > start) await writeClipboardText(ae.value.slice(start, end));
-        return true;
-      }
-      if (kind === 'cut') {
-        if (end > start && !ae.readOnly && !ae.disabled) {
-          await writeClipboardText(ae.value.slice(start, end));
-          ae.setRangeText('', start, end, 'start');
-          ae.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-        return true;
-      }
-      if (kind === 'paste') {
-        if (!ae.readOnly && !ae.disabled) {
-          const text = await readClipboardText();
-          if (text) {
-            ae.setRangeText(text, start, end, 'end');
-            ae.dispatchEvent(new Event('input', { bubbles: true }));
-          }
-        }
-        return true;
-      }
-    }
-    if (kind === 'copy') {
-      const sel = window.getSelection?.()?.toString() || '';
-      if (sel) {
-        await writeClipboardText(sel);
-        return true;
-      }
-      if (ed && activeTab()?.kind === 'code') return copyFromMonaco(ed);
-    } else if (kind === 'cut' && ed && activeTab()?.kind === 'code') {
-      return cutFromMonaco(ed);
-    } else if (kind === 'paste' && ed && activeTab()?.kind === 'code') {
       return pasteIntoMonaco(ed);
     }
-    return false;
+
+    // Chromium dispatches native clipboard events to the focused control,
+    // including contenteditable elements and xterm's hidden input.
+    if (kind === 'cut') return window.studio.clipboardCutFocused();
+    if (kind === 'paste') return window.studio.clipboardPasteFocused();
+
+    const ae = document.activeElement;
+    if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA')) {
+      const start = ae.selectionStart;
+      const end = ae.selectionEnd;
+      if (end > start) await writeClipboardText(ae.value.slice(start, end));
+      return;
+    }
+    const sel = window.getSelection()?.toString();
+    if (sel) await writeClipboardText(sel);
+    else if (ed && activeTab()?.kind === 'code') copyFromMonaco(ed);
   }
 
   for (let g = 0; g < 2; g++) {
@@ -5631,12 +5609,6 @@ boxplot(Sepal.Length ~ Species, data = iris,
     });
     ed.addCommand(state.monaco.KeyMod.CtrlCmd | state.monaco.KeyCode.KeyC, () => {
       copyFromMonaco(ed);
-    });
-    ed.addCommand(state.monaco.KeyMod.CtrlCmd | state.monaco.KeyCode.KeyX, () => {
-      cutFromMonaco(ed);
-    });
-    ed.addCommand(state.monaco.KeyMod.CtrlCmd | state.monaco.KeyCode.KeyV, () => {
-      pasteIntoMonaco(ed);
     });
     ed.addCommand(state.monaco.KeyMod.CtrlCmd | state.monaco.KeyCode.Enter, () => executeR(extractCodeToRun(false)));
     ed.addCommand(state.monaco.KeyMod.Alt | state.monaco.KeyCode.Enter, () => executeR(extractCodeToRun('retain')));
@@ -6036,10 +6008,6 @@ boxplot(Sepal.Length ~ Species, data = iris,
     } else if (key === ',') {
       e.preventDefault();
       settingsModal.open();
-    } else if (key === 's') {
-      e.preventDefault();
-      if (e.shiftKey && activeTab()?.language === 'r') executeR(extractCodeToRun(true));
-      else saveFileAction(e.shiftKey);
     } else if (key === 'o') {
       e.preventDefault();
       if (e.shiftKey) openFolderAction();

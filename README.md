@@ -71,6 +71,8 @@ Evolved from **[`r-commander-in-vscode`](https://github.com/Emefedez/r-commander
 
 | Shortcut | Action |
 | :--- | :--- |
+| `Ctrl+S` / `Ctrl+Shift+S` | Save / Save As |
+| `Ctrl+X` / `Ctrl+V` | Cut / Paste in the focused editor or input |
 | `Ctrl+Enter` / `Cmd+Enter` | Run selection or current line and advance cursor |
 | `Alt+Enter` | Run selection or current line and keep cursor in place |
 | `Ctrl+Shift+Enter` | Run active `{r}` chunk (in `.Rmd`) or entire script (in `.R`) |

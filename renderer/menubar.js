@@ -9,6 +9,11 @@
       this.openIndex = -1;
       this.tree = [];
 
+      // Keep the editor or input focused while opening a menu with the mouse.
+      this.host.addEventListener('mousedown', (e) => {
+        if (e.button === 0 && e.target.closest('button')) e.preventDefault();
+      });
+
       document.addEventListener('click', (e) => {
         if (!this.host.contains(e.target)) this.closeAll();
       });

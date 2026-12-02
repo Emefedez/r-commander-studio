@@ -20,6 +20,8 @@ contextBridge.exposeInMainWorld('studio', {
   getUiZoom: () => webFrame.getZoomFactor(),
   clipboardReadText: () => ipcRenderer.invoke('clipboard:readText'),
   clipboardWriteText: (text) => ipcRenderer.invoke('clipboard:writeText', text),
+  clipboardCutFocused: () => ipcRenderer.invoke('clipboard:cutFocused'),
+  clipboardPasteFocused: () => ipcRenderer.invoke('clipboard:pasteFocused'),
 
   // File & Workspace Explorer I/O
   openFile: (payload) => ipcRenderer.invoke('file:open', payload),
