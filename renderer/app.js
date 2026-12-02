@@ -4418,8 +4418,14 @@ boxplot(Sepal.Length ~ Species, data = iris,
     });
     if (!res) return;
 
-    if (res.kind === 'error') return showToast(res.error, 'error');
-    if (res.kind === 'warning') return showToast(res.message, 'warn');
+    if (res.kind === 'error') {
+      if (state.classicGui) appendClassicMessage(res.error, 'err');
+      return showToast(res.error, 'error');
+    }
+    if (res.kind === 'warning') {
+      if (state.classicGui) appendClassicMessage(res.message, 'warn');
+      return showToast(res.message, 'warn');
+    }
     if (res.kind === 'url') return window.studio.openExternal(res.url);
     if (res.kind === 'viewTable') {
       return openRTableTab({ objectName: res.name, title: res.title, editable: res.editable });
@@ -4430,10 +4436,15 @@ boxplot(Sepal.Length ~ Species, data = iris,
       return showToast(t('toastWsRefreshed', Object.keys(snap.datasets || {}).length));
     }
     if (res.kind === 'select') {
-      state.layout.setSidebarOpen('explorer', true);
-      applyWorkbenchLayout();
       const snap = await window.studio.snapshot();
       applySnapshot(snap);
+      if (state.classicGui) {
+        if (res.target === 'model') openClassicModelPicker($('btnClassicModel'));
+        else openClassicDatasetPicker($('btnClassicDataset'));
+        return;
+      }
+      state.layout.setSidebarOpen('explorer', true);
+      applyWorkbenchLayout();
       return showToast(t('toastSelectTarget', res.target));
     }
     if (res.kind === 'editorAction') return handleVscodeAction(res.action);
@@ -7105,7 +7116,7 @@ boxplot(Sepal.Length ~ Species, data = iris,
 
   document.addEventListener('pointerdown', (e) => {
     if (!classicPopups.length) return;
-    if (e.target.closest('.classic-popup, .classic-menu-btn, #btnClassicDataset, #btnClassicModel')) return;
+    if (e.target.closest('.classic-popup, #btnClassicDataset, #btnClassicModel, #btnClassicEditDataset, #btnClassicViewDataset')) return;
     closeClassicPopups(0);
   });
   document.addEventListener('keydown', (e) => {
@@ -7293,10 +7304,13 @@ boxplot(Sepal.Length ~ Species, data = iris,
   }
 
   function openClassicDatasetPicker(anchorEl) {
+    const wasOpen = classicPopups.some((p) => p.dataset.picker === 'dataset');
     closeClassicPopups(0);
+    if (wasOpen) return;
     const isEs = getLang() === 'es';
     const pop = document.createElement('div');
     pop.className = 'classic-popup';
+    pop.dataset.picker = 'dataset';
     const head = document.createElement('div');
     head.className = 'classic-popup-head';
     head.textContent = isEs ? 'Conjuntos de datos en entorno' : 'Data sets in environment';
@@ -7382,10 +7396,13 @@ boxplot(Sepal.Length ~ Species, data = iris,
   }
 
   function openClassicModelPicker(anchorEl) {
+    const wasOpen = classicPopups.some((p) => p.dataset.picker === 'model');
     closeClassicPopups(0);
+    if (wasOpen) return;
     const isEs = getLang() === 'es';
     const pop = document.createElement('div');
     pop.className = 'classic-popup';
+    pop.dataset.picker = 'model';
     const head = document.createElement('div');
     head.className = 'classic-popup-head';
     head.textContent = isEs ? 'Modelos en entorno' : 'Models in environment';
