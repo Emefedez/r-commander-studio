@@ -4173,13 +4173,54 @@ body.layout-locked .sidebar-titlebar:active { cursor: default; }
   color: #ffffff;
 }
 
+body.classic-gui .activitybar,
 body.classic-gui #dockLeft,
 body.classic-gui #dockRight,
 body.classic-gui #leftDockGrip,
 body.classic-gui #rightDockGrip,
 body.classic-gui #peekRailLeft,
-body.classic-gui #peekRailRight {
+body.classic-gui #peekRailRight,
+body.classic-gui .statusbar,
+body.classic-gui .breadcrumb,
+body.classic-gui .titlebar-center,
+body.classic-gui #btnTopOpenFile,
+body.classic-gui #btnTopOpenFolder,
+body.classic-gui #btnRun,
+body.classic-gui #btnRunAll,
+body.classic-gui #btnInterrupt,
+body.classic-gui #btnKnit,
+body.classic-gui #btnMathSheet,
+body.classic-gui #btnDocsCursor,
+body.classic-gui #btnTopCopilot,
+body.classic-gui #btnToggleExplorer,
+body.classic-gui #btnToggleRcmdr,
+body.classic-gui #btnTogglePanel,
+body.classic-gui .titlebar .tb-sep,
+body.classic-gui .panel-actions,
+body.classic-gui .panel-tab[data-dock="arf"],
+body.classic-gui .panel-tab[data-dock="problems"],
+body.classic-gui .panel-tab[data-dock="help"],
+body.classic-gui .console-input-row {
   display: none !important;
+}
+body.classic-gui .classic-output-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  padding-right: 4px;
+}
+body.classic-gui .panel-header {
+  padding-right: 6px;
+}
+body.classic-gui .titlebar {
+  height: 30px;
+}
+body.theme-light.classic-gui .titlebar,
+body.theme-light.classic-gui .classic-context-bar,
+body.theme-light.classic-gui .panel-header,
+body.theme-light.classic-gui .classic-messages-head {
+  background: #eceae4;
 }
 
 .classic-menubar {
@@ -4312,8 +4353,8 @@ body.theme-light.classic-gui .classic-messages-out {
   color: #0f172a;
 }
 .classic-messages-head {
-  height: 22px;
-  padding: 0 8px;
+  height: 24px;
+  padding: 0 6px;
   display: flex;
   align-items: center;
   font-size: 11px;
@@ -4322,6 +4363,40 @@ body.theme-light.classic-gui .classic-messages-out {
   background: var(--bg-chrome);
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
+}
+.classic-msg-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.classic-msg-tab {
+  height: 20px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--fg-muted);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.classic-msg-tab:hover { color: var(--fg); background: var(--bg-hover); }
+.classic-msg-tab.active {
+  color: var(--fg);
+  background: var(--bg-editor);
+  border-color: var(--border-field);
+}
+.classic-messages-host {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg-editor);
+}
+.classic-messages-host > .dock-pane {
+  flex: 1;
+  min-height: 0;
 }
 .classic-messages-out {
   flex: 1;

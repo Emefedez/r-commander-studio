@@ -1005,7 +1005,6 @@ boxplot(Sepal.Length ~ Species, data = iris,
     await window.studio.setLanguage(clean);
     menuBar.render();
     renderRcmdrTree();
-    if (state.classicGui) renderClassicMenuBar?.();
     renderWorkspace();
     renderFileGroupsPanel();
     renderFolderTree();
@@ -4651,6 +4650,10 @@ boxplot(Sepal.Length ~ Species, data = iris,
   }
 
   function openPanelTab(which) {
+    if (state.classicGui && (which === 'problems' || which === 'help')) {
+      setClassicBottomTab(which);
+      return;
+    }
     if (splitPanelTab && which === splitPanelTab) {
       state.layout.setPanelOpen(true);
       applyWorkbenchLayout();
@@ -7445,13 +7448,57 @@ boxplot(Sepal.Length ~ Species, data = iris,
     classicPopups.push(pop);
   }
 
+  let classicBottomTab = 'messages';
+
+  function restoreClassicBorrowedPanes() {
+    const primary = $('panelPrimaryCol');
+    if (!primary) return;
+    for (const id of ['dockProblems', 'dockHelp']) {
+      const el = $(id);
+      if (el && el.parentElement !== primary) {
+        el.hidden = true;
+        primary.append(el);
+      }
+    }
+  }
+
+  function setClassicBottomTab(tab) {
+    classicBottomTab = tab;
+    const out = $('classicMessagesOut');
+    const host = $('classicMessagesHost');
+    const clr = $('btnClassicClearMessages');
+    for (const b of document.querySelectorAll('.classic-msg-tab')) {
+      b.classList.toggle('active', b.dataset.classicTab === tab);
+    }
+    if (clr) clr.hidden = tab !== 'messages';
+    restoreClassicBorrowedPanes();
+    if (tab === 'messages') {
+      if (out) out.hidden = false;
+      if (host) host.hidden = true;
+      return;
+    }
+    if (out) out.hidden = true;
+    if (host) {
+      host.hidden = false;
+      const pane = $(tab === 'problems' ? 'dockProblems' : 'dockHelp');
+      if (pane) {
+        pane.hidden = false;
+        host.append(pane);
+      }
+    }
+  }
+
+  for (const b of document.querySelectorAll('.classic-msg-tab')) {
+    b.addEventListener('click', () => setClassicBottomTab(b.dataset.classicTab));
+  }
+
   function toggleClassicGui(force) {
     const next = typeof force === 'boolean' ? force : !state.classicGui;
     state.classicGui = next;
     localStorage.setItem('rcs-classic-gui', next ? '1' : '0');
     document.body.classList.toggle('classic-gui', next);
-    if ($('classicMenuBar')) $('classicMenuBar').hidden = !next;
     if ($('classicContextBar')) $('classicContextBar').hidden = !next;
+    if ($('classicOutputActions')) $('classicOutputActions').hidden = !next;
     if ($('classicMsgGrip')) $('classicMsgGrip').hidden = !next;
     if ($('classicMessagesPane')) $('classicMessagesPane').hidden = !next;
     if (next) {
@@ -7459,11 +7506,13 @@ boxplot(Sepal.Length ~ Species, data = iris,
       if (Number.isFinite(savedH) && savedH >= 60 && $('classicMessagesPane')) {
         $('classicMessagesPane').style.height = `${Math.round(savedH)}px`;
       }
-      renderClassicMenuBar();
       openPanelTab('console');
+      setClassicBottomTab(classicBottomTab);
     } else {
+      restoreClassicBorrowedPanes();
       closeClassicPopups(0);
       applyWorkbenchLayout();
+      renderDockPanes();
     }
     syncClassicContextBar();
     requestAnimationFrame(() => state.editors.forEach((ed) => ed?.layout()));
@@ -7471,9 +7520,7 @@ boxplot(Sepal.Length ~ Species, data = iris,
 
   $('actClassicGui')?.addEventListener('click', () => toggleClassicGui());
   $('btnTopClassicGui')?.addEventListener('click', () => toggleClassicGui());
-  $('btnClassicExit')?.addEventListener('click', () => toggleClassicGui(false));
-  $('btnClassicTheme')?.addEventListener('click', () => handleStudioCommand('toggle-theme'));
-  $('btnClassicPreview')?.addEventListener('click', () => (state.previewOpen ? closePreview() : openPreview('live')));
+  $('btnTopTheme')?.addEventListener('click', () => handleStudioCommand('toggle-theme'));
   $('btnClassicDataset')?.addEventListener('click', (e) => openClassicDatasetPicker(e.currentTarget));
   $('btnClassicModel')?.addEventListener('click', (e) => openClassicModelPicker(e.currentTarget));
   $('btnClassicEditDataset')?.addEventListener('click', () => {
