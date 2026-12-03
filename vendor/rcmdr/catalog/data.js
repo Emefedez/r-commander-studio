@@ -412,13 +412,19 @@ module.exports = {
       { k: 'name', type: 'name', label: 'New variable name', def: 'variable' },
       { k: 'bins', type: 'num', int: true, min: 2, max: 20, def: '3', label: 'Number of bins:' },
       { k: 'levels', type: 'choice', label: 'Level Names', choices: [['specify', 'Specify names'], ['numbers', 'Numbers'], ['ranges', 'Ranges']] },
+      { k: 'binNames', type: 'text', label: 'Bin Names (comma-separated)', optional: true, when: v => v.levels === 'specify' },
       { k: 'method', type: 'choice', label: 'Binning Method', choices: [['intervals', 'Equal-width bins'], ['proportions', 'Equal-count bins'], ['natural', 'Natural breaks\n(from K-means clustering)']] }],
     // "Bin Names": a name for each bin, 1 to n by default.
     async after(v, ui) {
       if (v.levels !== 'specify') return true;
+      const typed = String(v.binNames || '').split(',').map(s => s.trim()).filter(Boolean);
+      if (typed.length === Number(v.bins)) {
+        v.names = typed;
+        return true;
+      }
       v.names = [];
       for (let i = 1; i <= Number(v.bins); i++) {
-        const text = await ui.text({ label: `${ui.t('Bin Names')} — ${ui.t('Bin')} ${i}: ${ui.t('Name')}`, def: String(i) });
+        const text = await ui.text({ label: `${ui.t('Bin Names')} — ${ui.t('Bin')} ${i}: ${ui.t('Name')}`, def: typed[i - 1] || String(i) });
         if (text === undefined) return false;
         v.names.push(text.trim());
       }

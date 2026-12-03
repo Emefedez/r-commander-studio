@@ -68,15 +68,21 @@ module.exports = {
       { k: 'name', type: 'name', label: 'New variable name', def: 'variable' },
       { k: 'bins', type: 'num', int: true, min: 2, max: 20, def: '3', label: 'Number of bins:' },
       { k: 'labels', type: 'choice', label: 'Level Names', choices: [['specify', 'Specify names'], ['numbers', 'Numbers'], ['ranges', 'Ranges'], ['midpoints', 'Ranges midpoints']] },
+      { k: 'binNames', type: 'text', label: 'Bin Names (comma-separated)', optional: true, when: v => v.labels === 'specify' },
       { k: 'method', type: 'choice', label: 'Binning Method', choices: [['intervals', 'Equal-width bins'], ['proportions', 'Equal-count bins'], ['natural', 'Natural breaks\n(from K-means clustering)']] }],
     // "Bin Names": a name for each bin, 1 to n by default.
     async after(v, ui) {
       if (v.labels !== 'specify') return true;
-      v.names = [];
-      for (let i = 1; i <= Number(v.bins); i++) {
-        const text = await ui.text({ label: `${ui.t('Bin Names')} — ${ui.t('Bin')} ${i}: ${ui.t('Name')}`, def: String(i) });
-        if (text === undefined) return false;
-        v.names.push(text.trim());
+      const typed = splitList(String(v.binNames || ''));
+      if (typed.length === Number(v.bins)) {
+        v.names = typed;
+      } else {
+        v.names = [];
+        for (let i = 1; i <= Number(v.bins); i++) {
+          const text = await ui.text({ label: `${ui.t('Bin Names')} — ${ui.t('Bin')} ${i}: ${ui.t('Name')}`, def: typed[i - 1] || String(i) });
+          if (text === undefined) return false;
+          v.names.push(text.trim());
+        }
       }
       if (new Set(v.names).size !== v.names.length) { await ui.vscode.window.showWarningMessage(ui.t('Level names must be unique.')); return false; }
       return true;
