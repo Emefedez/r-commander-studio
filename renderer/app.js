@@ -3712,8 +3712,11 @@ boxplot(Sepal.Length ~ Species, data = iris,
     }
     if (res.snapshot) applySnapshot(res.snapshot);
     const fname = filePath.split(/[\\/]/).pop();
+    const loadCode = res.code || `load(${JSON.stringify(filePath)})`;
+    insertCodeInActiveScript(loadCode, fname);
+    appendToRecordingDocs(loadCode, fname);
     showToast(t('toastLoadedRData', fname, res.objects.length));
-    appendConsole(`\n# Loaded ${fname}: ${res.objects.join(', ')}\n`, 'console-line-meta');
+    appendConsole(`\n> ${loadCode}\n# Loaded ${fname}: ${res.objects.join(', ')}\n`, 'console-line-meta');
     if (res.loadedDatasets && res.loadedDatasets.length) {
       const ds = res.loadedDatasets[0];
       state.activeDataset = ds;

@@ -1004,15 +1004,21 @@ local({
     const objName = /^[A-Za-z.]/.test(rawStem) ? rawStem : `data_${rawStem}`;
 
     let expr;
+    let code;
     if (ext === '.rdata' || ext === '.rda') {
+      code = `load(${JSON.stringify(filePath)})`;
       expr = `local({ .loaded <- load(${JSON.stringify(filePath)}, envir = globalenv()); list(ok = TRUE, objects = as.character(.loaded)) })`;
     } else if (ext === '.rds') {
+      code = `${objName} <- readRDS(${JSON.stringify(filePath)})`;
       expr = `local({ assign(${JSON.stringify(objName)}, readRDS(${JSON.stringify(filePath)}), envir = globalenv()); list(ok = TRUE, objects = ${JSON.stringify(objName)}) })`;
     } else if (ext === '.csv') {
+      code = `${objName} <- utils::read.csv(${JSON.stringify(filePath)}, stringsAsFactors = TRUE, check.names = TRUE)`;
       expr = `local({ assign(${JSON.stringify(objName)}, utils::read.csv(${JSON.stringify(filePath)}, stringsAsFactors = TRUE, check.names = TRUE), envir = globalenv()); list(ok = TRUE, objects = ${JSON.stringify(objName)}) })`;
     } else if (ext === '.tsv' || ext === '.tab') {
+      code = `${objName} <- utils::read.delim(${JSON.stringify(filePath)}, stringsAsFactors = TRUE, check.names = TRUE)`;
       expr = `local({ assign(${JSON.stringify(objName)}, utils::read.delim(${JSON.stringify(filePath)}, stringsAsFactors = TRUE, check.names = TRUE), envir = globalenv()); list(ok = TRUE, objects = ${JSON.stringify(objName)}) })`;
     } else if (ext === '.xlsx' || ext === '.xls') {
+      code = `${objName} <- as.data.frame(readxl::read_excel(${JSON.stringify(filePath)}))`;
       expr = `local({
         if (requireNamespace("readxl", quietly = TRUE)) {
           .d <- as.data.frame(readxl::read_excel(${JSON.stringify(filePath)}))
@@ -1036,6 +1042,7 @@ local({
     return {
       ok: true,
       filePath,
+      code,
       objects,
       loadedDatasets,
       snapshot
