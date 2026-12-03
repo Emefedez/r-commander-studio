@@ -52,7 +52,7 @@ module.exports = {
     fields: [{ k: 'x', type: 'var', kind: 'numeric', label: 'Variable (pick one)' }, groupsBox(),
       { k: 'bins', type: 'text', label: 'Number of bins: ', def: AUTO, pattern: /^(<auto>|\s*\d+\s*)$/, error: 'Enter a whole number or <auto>' },
       choice('scale', 'Axis Scaling', [['frequency', 'Frequency counts'], ['percent', 'Percentages'], ['density', 'Densities']]), ...plotLabels()],
-    code: (v, c) => `with(${c.ds}, Hist(${v.x}${v.g ? `, groups=${v.g}` : ''}, scale="${v.scale}", breaks=${v.bins.trim() === AUTO ? '"Sturges"' : v.bins.trim()}, col="darkgray"${labelArgs(v)}))` },
+    code: (v, c) => `with(${c.ds}, Hist(${v.x}${v.g ? `, groups=${v.g}` : ''}, scale="${v.scale}", breaks=${v.bins.trim() === AUTO ? '"Sturges"' : v.bins.trim()}, col=palette()[4]${labelArgs(v)}))` },
   DiscretePlot: {
     fields: [{ k: 'x', type: 'var', kind: 'discrete', label: 'Variable (pick one)' }, groupsBox(),
       choice('scale', 'Axis Scaling', [['frequency', 'Frequency counts'], ['percent', 'Percentages']]), ...plotLabels()],
@@ -90,8 +90,8 @@ module.exports = {
     fields: [{ k: 'ys', type: 'var', kind: 'numeric', multi: true, label: 'Variable (pick one or more)' }, groupsBox(),
       choice('identify', 'Identify Outliers', [['y', 'Automatically'], ['identify', 'Interactively with mouse'], ['none', 'No']]), ...plotLabels()],
     check: v => (v.g && v.ys.length > 1 ? 'You cannot plot by groups with more than one variable selected' : undefined),
-    code: (v, c) => withWindow(v, v.g ? `Boxplot(${v.ys[0]} ~ ${v.g}, data=${c.ds}, id=list(method="${v.identify}")${labelArgs(v)})`
-      : `Boxplot( ~ ${v.ys.join(' + ')}, data=${c.ds}, id=list(method="${v.identify}")${labelArgs(v, ['ylab', 'main'])})`) },
+    code: (v, c) => withWindow(v, v.g ? `Boxplot(${v.ys[0]} ~ ${v.g}, data=${c.ds}, id=list(method="${v.identify}"), col=palette()[2:8]${labelArgs(v)})`
+      : `Boxplot( ~ ${v.ys.join(' + ')}, data=${c.ds}, id=list(method="${v.identify}"), col=palette()[4]${labelArgs(v, ['ylab', 'main'])})`) },
   QQPlot: {
     fields: [{ k: 'x', type: 'var', kind: 'numeric', label: 'Variable (pick one)' }, groupsBox(),
       choice('dist', 'Distribution', [['norm', 'Normal'], ['t', 't'], ['chisq', 'Chi-square'], ['f', 'F'], ['other', 'Other']]),
@@ -251,9 +251,9 @@ module.exports = {
       const ylab = `, ylab="${given(v.ylab) ? v.ylab.trim() : v.scale === 'frequency' ? 'Frequency' : 'Percent'}"`;
       const scale = v.scale === 'frequency' ? '' : ', scale="percent"';
       const counts = v.showcounts.showcounts ? ', label.bars=TRUE' : ', label.bars=FALSE';
-      if (!v.g) return `with(${c.ds}, Barplot(${v.f}${xlab}${ylab}${labelArg(v, 'main')}${v.colors === 'default' ? '' : ', col=palette()[2]'}${scale}${counts}))`;
+      if (!v.g) return `with(${c.ds}, Barplot(${v.f}${xlab}${ylab}${labelArg(v, 'main')}${v.colors === 'default' ? ', col=palette()[4]' : ', col=palette()[2]'}${scale}${counts}))`;
       return `with(${c.ds}, Barplot(${v.f}, by=${v.g}, style="${v.style}", legend.pos="${v.legend}"${xlab}${ylab}${labelArg(v, 'main')}` +
-        `${v.colors === 'default' ? '' : `, col=palette()[2:${v.nlevels + 1}]`}${scale}${v.conditional === 'conditional' ? '' : ', conditional=FALSE'}${counts}))`;
+        `${`, col=palette()[2:${v.nlevels + 1}]`}${scale}${v.conditional === 'conditional' ? '' : ', conditional=FALSE'}${counts}))`;
     } },
   pieChart: {
     fields: [{ k: 'f', type: 'var', kind: 'factor', label: 'Variable (pick one)' },
