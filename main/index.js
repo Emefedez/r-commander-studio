@@ -275,7 +275,21 @@ function createWindow() {
   });
 
   mainWindow.webContents.on('before-input-event', (event, input) => {
-    if (input.type !== 'keyDown' || !(input.control || input.meta) || input.alt) return;
+    if (input.type !== 'keyDown' || input.alt) return;
+    // Standard Linux/X11/Wayland Insert clipboard shortcuts (Shift+Insert = paste, Ctrl+Insert = copy)
+    if (input.key === 'Insert' || input.code === 'Insert') {
+      if (input.shift && !input.control && !input.meta) {
+        event.preventDefault();
+        sendToRenderer('menu:command', 'paste');
+        return;
+      }
+      if ((input.control || input.meta) && !input.shift) {
+        event.preventDefault();
+        if (!input.isAutoRepeat) sendToRenderer('menu:command', 'copy');
+        return;
+      }
+    }
+    if (!(input.control || input.meta)) return;
     const uiStep = uiZoomStep(input);
     if (uiStep !== null) {
       event.preventDefault();
@@ -289,20 +303,22 @@ function createWindow() {
       return;
     }
     const k = String(input.key || '').toLowerCase();
+    const code = String(input.code || '');
     let command;
-    if (k === 's') command = input.shift ? 'save-as' : 'save';
-    if (!input.shift && k === 'x') command = 'cut';
-    if (!input.shift && k === 'v') command = 'paste';
+    if (k === 's' || code === 'KeyS') command = input.shift ? 'save-as' : 'save';
+    if (!input.shift && (k === 'c' || code === 'KeyC')) command = 'copy-shortcut';
+    if (!input.shift && (k === 'x' || code === 'KeyX')) command = 'cut';
+    if (!input.shift && (k === 'v' || code === 'KeyV')) command = 'paste';
     if (command) {
-      // Consume the shortcut before either Chromium or the native menu handles it.
+      // Consume the shortcut before either Chromium, Monaco, or the native menu handles it.
       event.preventDefault();
       if (!input.isAutoRepeat || command === 'paste') sendToRenderer('menu:command', command);
       return;
     }
-    if (k === 't') {
+    if (k === 't' || code === 'KeyT') {
       event.preventDefault();
       sendToRenderer('menu:command', input.shift ? 'reopen-closed-tab' : 'new-r');
-    } else if (k === 'w' && !input.shift) {
+    } else if ((k === 'w' || code === 'KeyW') && !input.shift) {
       event.preventDefault();
       sendToRenderer('menu:command', 'close-tab');
     }

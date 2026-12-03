@@ -1520,11 +1520,11 @@ boxplot(Sepal.Length ~ Species, data = iris,
       // Let Ctrl+Shift+C copy and Ctrl+Shift+V paste cleanly
       if ((ev.ctrlKey || ev.metaKey) && ev.shiftKey && ev.key.toLowerCase() === 'c' && ev.type === 'keydown') {
         const sel = arfTerm.getSelection();
-        if (sel) navigator.clipboard.writeText(sel).catch(() => {});
+        if (sel) writeClipboardText(sel).catch(() => {});
         return false;
       }
       if ((ev.ctrlKey || ev.metaKey) && ev.shiftKey && ev.key.toLowerCase() === 'v' && ev.type === 'keydown') {
-        navigator.clipboard.readText().then((clip) => {
+        readClipboardText().then((clip) => {
           if (clip) window.studio?.arfWrite?.(clip);
         }).catch(() => {});
         return false;
@@ -3875,7 +3875,7 @@ boxplot(Sepal.Length ~ Species, data = iris,
     const pos = ed?.getPosition();
     if (!pos) return '';
     const lineText = model.getLineContent(pos.lineNumber);
-    if (runAll !== 'retain' && pos.lineNumber < model.getLineCount()) {
+    if (all !== 'retain' && pos.lineNumber < model.getLineCount()) {
       ed.setPosition({ lineNumber: pos.lineNumber + 1, column: 1 });
     }
     return lineText;
@@ -4484,6 +4484,18 @@ boxplot(Sepal.Length ~ Species, data = iris,
           showToast(t('toastRestarted'));
         });
         break;
+      case 'editor.action.clipboardCutAction':
+        performClipboardAction('cut');
+        break;
+      case 'editor.action.clipboardCopyAction':
+        performClipboardAction('copy');
+        break;
+      case 'editor.action.clipboardPasteAction':
+        performClipboardAction('paste');
+        break;
+      case 'deleteLeft':
+        state.editors[state.focusedGroup]?.trigger('menu', 'deleteLeft', null);
+        break;
       case 'actions.find':
       case 'undo':
       case 'redo':
@@ -5088,14 +5100,22 @@ boxplot(Sepal.Length ~ Species, data = iris,
         await performClipboardAction('cut');
         break;
       case 'copy':
-        performClipboardAction('copy');
+        await performClipboardAction('copy');
+        break;
+      case 'copy-shortcut':
+        await performClipboardAction('copy', { fromShortcut: true });
         break;
       case 'paste':
         await performClipboardAction('paste');
         break;
       case 'select-all': {
+        const focusedEd = getFocusedMonacoEditor();
+        if (focusedEd) {
+          focusedEd.trigger('menu', 'editor.action.selectAll', null);
+          break;
+        }
         const ae = document.activeElement;
-        if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA') && typeof ae.select === 'function') {
+        if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA') && !ae.closest?.('.monaco-editor') && typeof ae.select === 'function') {
           ae.select();
         } else {
           state.editors[state.focusedGroup]?.trigger('menu', 'editor.action.selectAll', null);
@@ -5504,23 +5524,28 @@ boxplot(Sepal.Length ~ Species, data = iris,
     }
   }
 
-  function copyFromMonaco(ed) {
+  function getFocusedMonacoEditor() {
+    return state.editors.find((e) => e?.hasTextFocus?.()) || null;
+  }
+
+  async function copyFromMonaco(ed) {
     const model = ed?.getModel?.();
     const sels = ed?.getSelections?.();
     if (!model || !sels || !sels.length) return false;
+    const eol = model.getEOL();
     const hasNonEmpty = sels.some((s) => !s.isEmpty());
     const parts = sels.map((s) => {
       if (hasNonEmpty) return model.getValueInRange(s);
-      return `${model.getLineContent(s.startLineNumber)}\n`;
+      return `${model.getLineContent(s.startLineNumber)}${eol}`;
     });
-    writeClipboardText(parts.join('\n'));
-    return true;
+    return writeClipboardText(parts.join(eol));
   }
 
   async function cutFromMonaco(ed) {
     const model = ed?.getModel?.();
     const sels = ed?.getSelections?.();
     if (!model || !sels || !sels.length) return false;
+    const eol = model.getEOL();
     const hasNonEmpty = sels.some((s) => !s.isEmpty());
     const parts = [];
     const edits = [];
@@ -5532,7 +5557,7 @@ boxplot(Sepal.Length ~ Species, data = iris,
         edits.push({ range: s, text: '', forceMoveMarkers: true });
       } else {
         const ln = s.startLineNumber;
-        parts.push(`${model.getLineContent(ln)}\n`);
+        parts.push(`${model.getLineContent(ln)}${eol}`);
         const range =
           ln < lineCount
             ? new state.monaco.Range(ln, 1, ln + 1, 1)
@@ -5544,7 +5569,7 @@ boxplot(Sepal.Length ~ Species, data = iris,
     }
     if (!parts.length) return false;
     const version = model.getVersionId();
-    if (!(await writeClipboardText(parts.join(model.getEOL())))) return false;
+    if (!(await writeClipboardText(parts.join(eol)))) return false;
     if (ed.getModel() !== model || model.getVersionId() !== version) return false;
     ed.pushUndoStop();
     ed.executeEdits('clipboard-cut', edits);
@@ -5553,37 +5578,114 @@ boxplot(Sepal.Length ~ Species, data = iris,
   }
 
   async function pasteIntoMonaco(ed) {
-    const model = ed.getModel();
+    const model = ed?.getModel?.();
     if (!model) return false;
     const text = await readClipboardText();
-    if (!text || !ed.hasTextFocus() || ed.getModel() !== model) return false;
+    if (!text || ed.getModel() !== model) return false;
+    ed.focus();
     ed.trigger('keyboard', 'paste', { text });
     return true;
   }
 
-  async function performClipboardAction(kind) {
-    const ed = state.editors[state.focusedGroup];
-    if (ed?.hasTextFocus()) {
-      if (kind === 'copy') return copyFromMonaco(ed);
-      if (kind === 'cut') return cutFromMonaco(ed);
-      return pasteIntoMonaco(ed);
+  function replaceInputSelection(ae, text) {
+    const start = ae.selectionStart ?? 0;
+    const end = ae.selectionEnd ?? 0;
+    // Prefer execCommand('insertText') so native Undo (Ctrl+Z) keeps working.
+    let inserted = false;
+    try {
+      if (text === '') {
+        inserted = document.execCommand('delete');
+      } else {
+        inserted = document.execCommand('insertText', false, text);
+      }
+    } catch {
+      inserted = false;
     }
+    if (!inserted) {
+      ae.setRangeText(text, start, end, text ? 'end' : 'start');
+      ae.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  }
 
-    // Chromium dispatches native clipboard events to the focused control,
-    // including contenteditable elements and xterm's hidden input.
-    if (kind === 'cut') return window.studio.clipboardCutFocused();
-    if (kind === 'paste') return window.studio.clipboardPasteFocused();
+  async function performClipboardAction(kind, { fromShortcut = false } = {}) {
+    const focusedEd = getFocusedMonacoEditor();
+    if (focusedEd) {
+      if (kind === 'copy') return copyFromMonaco(focusedEd);
+      if (kind === 'cut') return cutFromMonaco(focusedEd);
+      return pasteIntoMonaco(focusedEd);
+    }
 
     const ae = document.activeElement;
-    if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA')) {
-      const start = ae.selectionStart;
-      const end = ae.selectionEnd;
-      if (end > start) await writeClipboardText(ae.value.slice(start, end));
-      return;
+    if (ae?.closest?.('.xterm')) {
+      if (kind === 'copy') {
+        const sel = arfTerm?.getSelection?.() || '';
+        if (sel) {
+          await writeClipboardText(sel);
+          return true;
+        }
+        if (fromShortcut) {
+          window.studio?.arfWrite?.('\x03');
+        }
+        return false;
+      }
+      if (kind === 'paste') {
+        const text = await readClipboardText();
+        if (text) window.studio?.arfWrite?.(text);
+        return Boolean(text);
+      }
+      return false;
     }
-    const sel = window.getSelection()?.toString();
-    if (sel) await writeClipboardText(sel);
-    else if (ed && activeTab()?.kind === 'code') copyFromMonaco(ed);
+
+    if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA') && !ae.closest?.('.monaco-editor')) {
+      const start = ae.selectionStart ?? 0;
+      const end = ae.selectionEnd ?? 0;
+      if (kind === 'copy') {
+        if (end > start) return writeClipboardText(ae.value.slice(start, end));
+        return false;
+      }
+      if (kind === 'cut') {
+        if (end > start && !ae.readOnly && !ae.disabled) {
+          if (await writeClipboardText(ae.value.slice(start, end))) {
+            replaceInputSelection(ae, '');
+            return true;
+          }
+        }
+        return false;
+      }
+      if (kind === 'paste') {
+        if (!ae.readOnly && !ae.disabled) {
+          const text = await readClipboardText();
+          if (text) {
+            replaceInputSelection(ae, text);
+            return true;
+          }
+        }
+        return false;
+      }
+    }
+
+    if (ae?.isContentEditable) {
+      if (kind === 'cut') return window.studio.clipboardCutFocused();
+      if (kind === 'paste') return window.studio.clipboardPasteFocused();
+      const sel = window.getSelection()?.toString() || '';
+      if (sel) return writeClipboardText(sel);
+      return false;
+    }
+
+    const ed = state.editors[state.focusedGroup];
+    if (kind === 'copy') {
+      const sel = window.getSelection()?.toString() || '';
+      if (sel) return writeClipboardText(sel);
+      if (ed && activeTab()?.kind === 'code') return copyFromMonaco(ed);
+      return false;
+    }
+    if (kind === 'cut' && ed && activeTab()?.kind === 'code') {
+      return cutFromMonaco(ed);
+    }
+    if (kind === 'paste' && ed && activeTab()?.kind === 'code') {
+      return pasteIntoMonaco(ed);
+    }
+    return false;
   }
 
   for (let g = 0; g < 2; g++) {
@@ -5607,9 +5709,7 @@ boxplot(Sepal.Length ~ Species, data = iris,
         $('statusCursor').textContent = t('statusCursor', e.position.lineNumber, e.position.column);
       }
     });
-    ed.addCommand(state.monaco.KeyMod.CtrlCmd | state.monaco.KeyCode.KeyC, () => {
-      copyFromMonaco(ed);
-    });
+    const activeEd = () => getFocusedMonacoEditor() || state.editors[state.focusedGroup];
     ed.addCommand(state.monaco.KeyMod.CtrlCmd | state.monaco.KeyCode.Enter, () => executeR(extractCodeToRun(false)));
     ed.addCommand(state.monaco.KeyMod.Alt | state.monaco.KeyCode.Enter, () => executeR(extractCodeToRun('retain')));
     ed.addCommand(state.monaco.KeyMod.CtrlCmd | state.monaco.KeyMod.Shift | state.monaco.KeyCode.Enter, () => {
@@ -5625,12 +5725,12 @@ boxplot(Sepal.Length ~ Species, data = iris,
       const code = extractLineToEnd();
       if (code) executeR(code);
     });
-    ed.addCommand(state.monaco.KeyMod.Alt | state.monaco.KeyCode.Minus, () => insertTextAtCursor(ed, ' <- '));
-    ed.addCommand(state.monaco.KeyMod.Alt | state.monaco.KeyCode.LeftArrow, () => ed.trigger('keyboard', 'cursorHome', null));
-    ed.addCommand(state.monaco.KeyMod.Alt | state.monaco.KeyCode.RightArrow, () => ed.trigger('keyboard', 'cursorEnd', null));
-    ed.addCommand(state.monaco.KeyMod.Alt | state.monaco.KeyMod.Shift | state.monaco.KeyCode.LeftArrow, () => ed.trigger('keyboard', 'cursorHomeSelect', null));
-    ed.addCommand(state.monaco.KeyMod.Alt | state.monaco.KeyMod.Shift | state.monaco.KeyCode.RightArrow, () => ed.trigger('keyboard', 'cursorEndSelect', null));
-    ed.addCommand(state.monaco.KeyMod.CtrlCmd | state.monaco.KeyMod.Shift | state.monaco.KeyCode.KeyM, () => insertTextAtCursor(ed, ' |> '));
+    ed.addCommand(state.monaco.KeyMod.Alt | state.monaco.KeyCode.Minus, () => insertTextAtCursor(activeEd(), ' <- '));
+    ed.addCommand(state.monaco.KeyMod.Alt | state.monaco.KeyCode.LeftArrow, () => activeEd()?.trigger('keyboard', 'cursorHome', null));
+    ed.addCommand(state.monaco.KeyMod.Alt | state.monaco.KeyCode.RightArrow, () => activeEd()?.trigger('keyboard', 'cursorEnd', null));
+    ed.addCommand(state.monaco.KeyMod.Alt | state.monaco.KeyMod.Shift | state.monaco.KeyCode.LeftArrow, () => activeEd()?.trigger('keyboard', 'cursorHomeSelect', null));
+    ed.addCommand(state.monaco.KeyMod.Alt | state.monaco.KeyMod.Shift | state.monaco.KeyCode.RightArrow, () => activeEd()?.trigger('keyboard', 'cursorEndSelect', null));
+    ed.addCommand(state.monaco.KeyMod.CtrlCmd | state.monaco.KeyMod.Shift | state.monaco.KeyCode.KeyM, () => insertTextAtCursor(activeEd(), ' |> '));
     ed.addCommand(state.monaco.KeyMod.CtrlCmd | state.monaco.KeyCode.KeyT, () => handleStudioCommand('new-r'));
     ed.addCommand(state.monaco.KeyMod.CtrlCmd | state.monaco.KeyMod.Shift | state.monaco.KeyCode.KeyT, () => handleStudioCommand('reopen-closed-tab'));
     ed.addCommand(state.monaco.KeyMod.CtrlCmd | state.monaco.KeyCode.KeyW, () => handleStudioCommand('close-tab'));
@@ -7462,7 +7562,7 @@ boxplot(Sepal.Length ~ Species, data = iris,
     }
   }
 
-  function openClassicDatasetPicker(anchorEl) {
+  function openClassicDatasetPicker(anchorEl, onSelect = null) {
     const wasOpen = classicPopups.some((p) => p.dataset.picker === 'dataset');
     closeClassicPopups(0);
     if (wasOpen) return;
@@ -7496,6 +7596,7 @@ boxplot(Sepal.Length ~ Species, data = iris,
           renderWorkspace();
           appendClassicMessage(isEs ? `Conjunto de datos activo: ${ds.name}` : `Active data set: ${ds.name}`, 'note');
           closeClassicPopups(0);
+          if (typeof onSelect === 'function') onSelect(ds.name);
         });
         const meta = document.createElement('span');
         meta.className = 'classic-picker-meta';
@@ -7731,15 +7832,18 @@ boxplot(Sepal.Length ~ Species, data = iris,
   $('btnClassicModel')?.addEventListener('click', (e) => openClassicModelPicker(e.currentTarget));
   $('btnClassicEditDataset')?.addEventListener('click', () => {
     if (state.activeDataset) openRTableTab({ objectName: state.activeDataset, title: state.activeDataset, editable: true });
-    else openClassicDatasetPicker($('btnClassicDataset'));
+    else openClassicDatasetPicker($('btnClassicDataset'), (dsName) => openRTableTab({ objectName: dsName, title: dsName, editable: true }));
   });
   $('btnClassicViewDataset')?.addEventListener('click', (e) => {
+    const openView = (dsName) => {
+      if (e.shiftKey) popoutDatasetWindow(dsName);
+      else openRTableTab({ objectName: dsName, title: dsName, editable: false });
+    };
     if (!state.activeDataset) {
-      openClassicDatasetPicker($('btnClassicDataset'));
+      openClassicDatasetPicker($('btnClassicDataset'), openView);
       return;
     }
-    if (e.shiftKey) popoutDatasetWindow(state.activeDataset);
-    else openRTableTab({ objectName: state.activeDataset, title: state.activeDataset, editable: false });
+    openView(state.activeDataset);
   });
   $('btnClassicSubmit')?.addEventListener('click', () => executeR(extractCodeToRun(false)));
   $('btnClassicSubmitAll')?.addEventListener('click', () => executeR(extractCodeToRun(true)));
