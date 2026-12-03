@@ -89,6 +89,7 @@
       this.close(true);
       this.sessionId = payload.sessionId;
       this.commandId = payload.id || '';
+      this.currentDataset = payload.dataset || '';
       if (this.modalEl) {
         this.modalEl.dataset.commandId = this.commandId;
       }
@@ -328,7 +329,7 @@
                     b.classList.toggle('primary', b.dataset.value === current);
                   }
                   this.touch(f.k);
-                  this.submit('both');
+                  this.submit('both', { keepOpen: true });
                 });
                 group.append(btn);
               }
@@ -723,6 +724,7 @@
 
     async switchDataset(datasetName) {
       if (!this.sessionId) return;
+      this.currentDataset = datasetName;
       try {
         const res = await window.studio.rcmdrSwitchDataset({
           sessionId: this.sessionId,
@@ -766,7 +768,7 @@
       }
     }
 
-    async submit(mode) {
+    async submit(mode, { keepOpen = false } = {}) {
       if (!this.sessionId || this.busy) return;
       this.clearErrors();
       this.setBusy(true);
@@ -793,6 +795,14 @@
         }
 
         const deliver = this.onDeliver;
+        if (keepOpen) {
+          if (deliver) await deliver(res, mode);
+          if (this.sessionId && this.currentDataset) {
+            await this.switchDataset(this.currentDataset);
+          }
+          this.setBusy(false);
+          return;
+        }
         this.close();
         if (deliver) await deliver(res, mode);
       } catch (err) {
