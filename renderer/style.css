@@ -1690,6 +1690,16 @@ header.titlebar {
   color: var(--fg);
   border-bottom-color: var(--accent-pink);
 }
+.panel-run-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
+}
+.dock-panel.orient-vertical .panel-run-group {
+  margin: 4px 0 0;
+  justify-content: center;
+}
 .dock-panel.orient-horizontal .panel-actions {
   display: inline-flex;
   align-items: center;

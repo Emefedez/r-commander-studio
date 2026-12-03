@@ -6443,6 +6443,8 @@ boxplot(Sepal.Length ~ Species, data = iris,
   $('btnTopLang')?.addEventListener('click', () => handleStudioCommand('switch-language'));
   $('btnRun').addEventListener('click', () => handleStudioCommand('run-selection'));
   $('btnRunAll').addEventListener('click', () => handleStudioCommand('run-all'));
+  $('btnPanelRun')?.addEventListener('click', () => handleStudioCommand('run-selection'));
+  $('btnPanelRunAll')?.addEventListener('click', () => handleStudioCommand('run-all'));
   $('btnInterrupt').addEventListener('click', () => handleStudioCommand('interrupt-r'));
   $('btnPreview').addEventListener('click', (e) => {
     if (e.shiftKey) $('btnPreviewPopout')?.click();
