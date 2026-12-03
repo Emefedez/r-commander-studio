@@ -175,8 +175,82 @@
           sel.addEventListener('change', () => this.touch(f.k));
           sel.addEventListener('dblclick', () => this.submit('both'));
           this.widgets[f.k] = { box, err, read, write, sel };
-        } else if (f.type === 'levelorder' || f.type === 'renames') {
-          const isOrder = f.type === 'levelorder';
+        } else if (f.type === 'levelorder') {
+          const list = h('div', { class: 'rcmdr-drag-list' });
+          let ordered = [];
+          let lastRows = '';
+          let dragIndex = -1;
+          box = h('fieldset', { class: 'rcmdr-field' }, ...legend(f.label), list, err);
+          read = () => Object.fromEntries(ordered.map((name, idx) => [name, String(idx + 1)]));
+
+          const moveItem = (from, to) => {
+            if (from === to || from < 0 || to < 0 || from >= ordered.length || to >= ordered.length) return;
+            const [item] = ordered.splice(from, 1);
+            ordered.splice(to, 0, item);
+            renderList();
+            this.touch(f.k);
+          };
+
+          const renderList = () => {
+            list.textContent = '';
+            ordered.forEach((name, idx) => {
+              const upBtn = h('button', { type: 'button', class: 'rcmdr-drag-btn', title: 'Move up', disabled: idx === 0 }, '↑');
+              const downBtn = h('button', { type: 'button', class: 'rcmdr-drag-btn', title: 'Move down', disabled: idx === ordered.length - 1 }, '↓');
+              upBtn.addEventListener('click', (e) => { e.stopPropagation(); moveItem(idx, idx - 1); });
+              downBtn.addEventListener('click', (e) => { e.stopPropagation(); moveItem(idx, idx + 1); });
+
+              const row = h(
+                'div',
+                { class: 'rcmdr-drag-item', draggable: 'true' },
+                h('span', { class: 'rcmdr-drag-handle', 'aria-hidden': 'true' }, '::'),
+                h('span', { class: 'rcmdr-drag-pos' }, String(idx + 1)),
+                h('span', { class: 'rcmdr-drag-label' }, name),
+                h('span', { class: 'rcmdr-drag-actions' }, upBtn, downBtn)
+              );
+
+              row.addEventListener('dragstart', (e) => {
+                dragIndex = idx;
+                row.classList.add('dragging');
+                if (e.dataTransfer) {
+                  e.dataTransfer.effectAllowed = 'move';
+                  e.dataTransfer.setData('text/plain', String(idx));
+                }
+              });
+              row.addEventListener('dragend', () => {
+                dragIndex = -1;
+                for (const el of list.querySelectorAll('.rcmdr-drag-item')) el.classList.remove('dragging', 'drag-over');
+              });
+              row.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                if (dragIndex >= 0 && dragIndex !== idx) row.classList.add('drag-over');
+              });
+              row.addEventListener('dragleave', () => row.classList.remove('drag-over'));
+              row.addEventListener('drop', (e) => {
+                e.preventDefault();
+                row.classList.remove('drag-over');
+                const from = dragIndex >= 0 ? dragIndex : Number(e.dataTransfer?.getData('text/plain'));
+                if (Number.isInteger(from)) moveItem(from, idx);
+              });
+              list.append(row);
+            });
+          };
+
+          const setRows = (rows) => {
+            const key = JSON.stringify(rows || []);
+            if (key === lastRows) return;
+            lastRows = key;
+            const prevSet = new Set(ordered);
+            const nextRows = Array.isArray(rows) ? [...rows] : [];
+            // Preserve existing relative order if the same set of levels is refreshed
+            if (ordered.length && nextRows.length === ordered.length && nextRows.every((r) => prevSet.has(r))) {
+              renderList();
+              return;
+            }
+            ordered = nextRows;
+            renderList();
+          };
+          this.widgets[f.k] = { box, err, read, write() {}, setRows };
+        } else if (f.type === 'renames') {
           const grid = h('div', { class: 'rcmdr-grid' });
           const inputs = {};
           let lastRows = '';
@@ -190,18 +264,14 @@
             grid.textContent = '';
             for (const k of Object.keys(inputs)) delete inputs[k];
             grid.append(
-              h('div', { class: 'head' }, isOrder ? S.newOrder || 'New order' : S.newName || 'New name'),
-              h('div', { class: 'head' }, isOrder ? S.oldLevels || 'Old levels' : S.oldName || 'Old name')
+              h('div', { class: 'head' }, S.newName || 'New name'),
+              h('div', { class: 'head' }, S.oldName || 'Old name')
             );
-            (rows || []).forEach((name, idx) => {
+            (rows || []).forEach((name) => {
               const inp = h('input', {
-                type: isOrder ? 'number' : 'text',
-                value: prev[name] ?? (isOrder ? String(idx + 1) : name)
+                type: 'text',
+                value: prev[name] ?? name
               });
-              if (isOrder) {
-                inp.min = '1';
-                inp.max = String(rows.length);
-              }
               inp.addEventListener('input', () => this.touch(f.k));
               inputs[name] = inp;
               grid.append(inp, h('span', {}, name));
@@ -237,6 +307,38 @@
             }
           };
           this.widgets[f.k] = { box, err, read, write() {}, setRows };
+        } else if (f.type === 'choice' && f.buttons) {
+          const group = h('div', { class: 'rcmdr-action-btns' });
+          let current = '';
+          box = h('fieldset', { class: 'rcmdr-field wide' }, ...legend(f.label), group, err);
+          read = () => current;
+          write = (v, items) => {
+            if (v !== undefined) current = String(v);
+            if (items) {
+              group.textContent = '';
+              for (const item of items) {
+                const btn = h('button', {
+                  type: 'button',
+                  class: `dlg-btn rcmdr-action-btn${item.value === current ? ' primary' : ''}`,
+                  'data-value': item.value
+                }, item.label);
+                btn.addEventListener('click', () => {
+                  current = item.value;
+                  for (const b of group.querySelectorAll('.rcmdr-action-btn')) {
+                    b.classList.toggle('primary', b.dataset.value === current);
+                  }
+                  this.touch(f.k);
+                  this.submit('both');
+                });
+                group.append(btn);
+              }
+            } else {
+              for (const b of group.querySelectorAll('.rcmdr-action-btn')) {
+                b.classList.toggle('primary', b.dataset.value === current);
+              }
+            }
+          };
+          this.widgets[f.k] = { box, err, read, write };
         } else if (f.type === 'choice') {
           const group = h('div');
           box = h('fieldset', { class: 'rcmdr-field' }, ...legend(f.label), group, err);

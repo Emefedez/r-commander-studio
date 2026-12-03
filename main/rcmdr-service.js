@@ -136,6 +136,7 @@ function describeFields(fields, env) {
     filterable: Boolean(f.filterable),
     single: Boolean(f.single),
     compact: Boolean(f.compact),
+    buttons: Boolean(f.buttons),
     mode: f.mode,
     free: f.type === 'var' && !env.vars,
     flags: f.items?.map(([key, text]) => [key, t(text)]),

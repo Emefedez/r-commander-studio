@@ -21,7 +21,7 @@ module.exports = {
       { k: 'ordinal', type: 'var', kind: 'ordinal', multi: true, min: 0, label: 'Ordinal variables' },
       { k: 'numeric', type: 'var', kind: 'numeric', multi: true, min: 0, label: 'Numeric variables' },
       { k: 'other', type: 'var', kind: 'other', multi: true, min: 0, label: 'Other variables' },
-      { k: 'to', type: 'choice', label: 'Convert selected variables to: ', choices: [['nominal', 'Nominal'], ['ordinal', 'Ordinal'], ['numeric', 'Numeric']] }],
+      { k: 'to', type: 'choice', buttons: true, label: 'Convert selected variables to: ', choices: [['nominal', 'Nominal'], ['ordinal', 'Ordinal'], ['numeric', 'Numeric']] }],
     check: v => (![...v.nominal, ...v.ordinal, ...v.numeric, ...v.other].length ? 'You must select one or more variables.' : undefined),
     code(v, c) {
       const all = [...v.nominal, ...v.ordinal, ...v.numeric, ...v.other];
