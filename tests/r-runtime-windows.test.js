@@ -1,0 +1,36 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { findWindowsRDirs, findRscript } = require('../main/r-runtime');
+
+test('findWindowsRDirs prioritizes R_HOME and sorts Program Files R versions newest-first', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rcs-win-r-'));
+  try {
+    const pf = path.join(root, 'Program Files');
+    const local = path.join(root, 'LocalAppData');
+    fs.mkdirSync(path.join(pf, 'R', 'R-4.3.1', 'bin', 'x64'), { recursive: true });
+    fs.mkdirSync(path.join(pf, 'R', 'R-4.6.2', 'bin', 'x64'), { recursive: true });
+    fs.mkdirSync(path.join(pf, 'R', 'R-4.10.0', 'bin', 'x64'), { recursive: true });
+    fs.mkdirSync(path.join(local, 'Programs', 'R', 'R-4.5.0', 'bin', 'x64'), { recursive: true });
+    const dirs = findWindowsRDirs({ ProgramFiles: pf, LOCALAPPDATA: local, R_HOME: path.join(root, 'CustomR') }, root, 'x64');
+    const idxCustom = dirs.indexOf(path.join(root, 'CustomR', 'bin\\x64'));
+    const idx410 = dirs.indexOf(path.join(pf, 'R', 'R-4.10.0', 'bin\\x64'));
+    const idx46 = dirs.indexOf(path.join(pf, 'R', 'R-4.6.2', 'bin\\x64'));
+    const idx43 = dirs.indexOf(path.join(pf, 'R', 'R-4.3.1', 'bin\\x64'));
+    assert.ok(idxCustom === 0, 'R_HOME comes first');
+    assert.ok(idx410 > idxCustom && idx410 < idx46 && idx46 < idx43, 'R versions sorted newest-first numerically');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('findRscript locates Rscript on this machine when R is installed', () => {
+  const found = findRscript();
+  if (process.platform === 'win32' && fs.existsSync('C:\\Program Files\\R')) {
+    assert.ok(found && /Rscript\.exe$/i.test(found), `expected Rscript.exe, got ${found}`);
+  }
+});

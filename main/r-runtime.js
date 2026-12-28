@@ -13,10 +13,56 @@ const DEFAULT_PACKAGES = [
   'ggplot2',
   'RcmdrMisc',
   'car',
+  'distr',
   'rmarkdown',
   'knitr',
   'languageserver'
 ];
+
+function parseRVersionName(name) {
+  const m = /^R-(\d+)(?:\.(\d+))?(?:\.(\d+))?/i.exec(String(name || ''));
+  if (!m) return null;
+  return [Number(m[1]) || 0, Number(m[2]) || 0, Number(m[3]) || 0];
+}
+
+function compareRVersionDesc(a, b) {
+  const va = parseRVersionName(a);
+  const vb = parseRVersionName(b);
+  if (va && vb) {
+    for (let i = 0; i < 3; i++) if (va[i] !== vb[i]) return vb[i] - va[i];
+  } else if (va) return -1;
+  else if (vb) return 1;
+  return String(b).localeCompare(String(a));
+}
+
+function findWindowsRDirs(env = process.env, home = os.homedir(), arch = process.arch) {
+  const dirs = [];
+  const pushHome = (rHome) => {
+    if (!rHome) return;
+    const sub = arch === 'ia32' ? ['bin\\i386', 'bin', 'bin\\x64'] : ['bin\\x64', 'bin', 'bin\\i386'];
+    for (const rel of sub) dirs.push(path.join(rHome, rel));
+  };
+  if (env.R_HOME) pushHome(env.R_HOME);
+  const roots = [
+    path.join(env.ProgramFiles || 'C:\\Program Files', 'R'),
+    path.join(env.LOCALAPPDATA || path.join(home, 'AppData', 'Local'), 'Programs', 'R'),
+    path.join(env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'R'),
+    'C:\\R',
+  ];
+  for (const root of roots) {
+    try {
+      const entries = fs.readdirSync(root, { withFileTypes: true })
+        .filter((d) => d.isDirectory() && /^R-/i.test(d.name))
+        .map((d) => d.name)
+        .sort(compareRVersionDesc);
+      for (const entry of entries) pushHome(path.join(root, entry));
+    } catch {
+      // ignore missing directory
+    }
+  }
+  pushHome(path.join(env.SCOOP || path.join(home, 'scoop'), 'apps', 'r', 'current'));
+  return [...new Set(dirs)];
+}
 
 function findExecutable(name, extraPaths = []) {
   const candidates = [];
@@ -44,16 +90,16 @@ function findExecutable(name, extraPaths = []) {
 function findRscript() {
   const extra =
     process.platform === 'win32'
-      ? []
-      : ['/usr/bin/Rscript', '/usr/local/bin/Rscript', '/opt/homebrew/bin/Rscript'];
+      ? findWindowsRDirs().map((d) => path.join(d, 'Rscript.exe'))
+      : ['/usr/bin/Rscript', '/usr/local/bin/Rscript', '/opt/homebrew/bin/Rscript', '/Library/Frameworks/R.framework/Resources/bin/Rscript'];
   return process.env.RSCRIPT_PATH || findExecutable('Rscript', extra);
 }
 
 function findRBinary() {
   const extra =
     process.platform === 'win32'
-      ? []
-      : ['/usr/bin/R', '/usr/local/bin/R', '/opt/homebrew/bin/R'];
+      ? findWindowsRDirs().map((d) => path.join(d, 'R.exe'))
+      : ['/usr/bin/R', '/usr/local/bin/R', '/opt/homebrew/bin/R', '/Library/Frameworks/R.framework/Resources/bin/R'];
   return process.env.R_PATH || findExecutable('R', extra);
 }
 
@@ -544,6 +590,51 @@ if (file.exists(${JSON.stringify(runnerPath)})) {
     }, silent = TRUE)
   }
 }
+.rcs_user_lib <- Sys.getenv("R_LIBS_USER", unset = "")
+if (!nzchar(.rcs_user_lib)) {
+  .rcs_ver <- paste(R.version$major, strsplit(R.version$minor, ".", fixed = TRUE)[[1L]][1L], sep = ".")
+  .rcs_user_lib <- if (identical(.Platform$OS.type, "windows")) {
+    file.path(Sys.getenv("LOCALAPPDATA", unset = path.expand("~")), "R", "win-library", .rcs_ver)
+  } else {
+    file.path(path.expand("~"), "R", paste0(R.version$platform, "-library"), .rcs_ver)
+  }
+}
+try({
+  if (!dir.exists(.rcs_user_lib)) dir.create(.rcs_user_lib, recursive = TRUE, showWarnings = FALSE)
+  if (dir.exists(.rcs_user_lib)) .libPaths(unique(c(normalizePath(.rcs_user_lib, winslash = "/", mustWork = FALSE), .libPaths())))
+}, silent = TRUE)
+.rcs_repos <- getOption("repos")
+if (is.null(.rcs_repos) || !length(.rcs_repos) || identical(unname(.rcs_repos["CRAN"]), "@CRAN@")) {
+  options(repos = c(CRAN = "https://cloud.r-project.org"))
+}
+.rcs_auto_install_tried <- character()
+.rcs_missing_pkg <- function(msg) {
+  m <- regmatches(msg, regexec("there is no package called ['‘\\"]([^'’\\"]+)['’\\"]", msg))[[1L]]
+  if (length(m) >= 2L && grepl("^[A-Za-z][A-Za-z0-9.]*$", m[[2L]])) m[[2L]] else ""
+}
+.rcs_run_job <- function(job_file) {
+  for (attempt in 1:4) {
+    err_msg <- NULL
+    ok <- tryCatch({
+      sys.source(job_file, envir = new.env(parent = globalenv()))
+      TRUE
+    }, error = function(e) {
+      err_msg <<- conditionMessage(e)
+      FALSE
+    })
+    if (ok) return(invisible(TRUE))
+    pkg <- .rcs_missing_pkg(err_msg)
+    if (nzchar(pkg) && !(pkg %in% .rcs_auto_install_tried) && dir.exists(.rcs_user_lib)) {
+      .rcs_auto_install_tried <<- c(.rcs_auto_install_tried, pkg)
+      cat(sprintf("Installing missing CRAN package '%s' (first time only)...\\n", pkg))
+      flush.console()
+      try(utils::install.packages(pkg, lib = .rcs_user_lib, repos = "https://cloud.r-project.org", quiet = TRUE), silent = TRUE)
+      if (requireNamespace(pkg, quietly = TRUE)) next
+    }
+    cat("Error: ", err_msg, "\\n", sep = "", file = stderr())
+    return(invisible(FALSE))
+  }
+}
 .rcs_signal_file <- ${JSON.stringify(signalPath)}
 .rcs_job_dir <- ${JSON.stringify(this._jobDir)}
 .rcs_parent_pid <- ${Number(parentPid)}L
@@ -574,11 +665,7 @@ repeat {
   token <- parts[[1L]]
   job_file <- if (length(parts) >= 2L) parts[[2L]] else ""
   if (nzchar(job_file) && file.exists(job_file)) {
-    tryCatch({
-      sys.source(job_file, envir = new.env(parent = globalenv()))
-    }, error = function(e) {
-      cat("Error: ", conditionMessage(e), "\\n", sep = "", file = stderr())
-    })
+    .rcs_run_job(job_file)
   }
   flush.console()
   cat("\\n__RCS_DONE__", token, "\\n", sep = "")
@@ -1867,6 +1954,7 @@ module.exports = {
   RRuntime,
   findRscript,
   findRBinary,
+  findWindowsRDirs,
   findArf,
   parseSessionInfo,
   rawRString,
