@@ -750,11 +750,18 @@ if (!is.null(.rcs_err)) stop(.rcs_err, call. = FALSE)
             captureStreams: true,
             captureConditions: false
           });
+          // Preserve exact chronological order of stdout & stderr (e.g., library() messages before final result)
           let outChunk = '';
           let errChunk = '';
+          const orderedChunks = [];
           for (const item of cap.output || []) {
-            if (item.type === 'stdout') outChunk += item.data + '\n';
-            else if (item.type === 'stderr') errChunk += item.data + '\n';
+            if (item.type !== 'stdout' && item.type !== 'stderr') continue;
+            const line = item.data + '\n';
+            if (item.type === 'stdout') outChunk += line;
+            else errChunk += line;
+            const last = orderedChunks[orderedChunks.length - 1];
+            if (last && last.stream === item.type) last.text += line;
+            else orderedChunks.push({ stream: item.type, text: line });
           }
           outChunk = processViewMarkers(outChunk);
           const missingFromStream = extractMissingPkg(errChunk || outChunk);
@@ -763,13 +770,13 @@ if (!is.null(.rcs_err)) stop(.rcs_err, call. = FALSE)
             const inst = await installWebRPackages([missingFromStream]);
             if (inst.ok) continue;
           }
-          if (outChunk) {
-            stdoutAll += outChunk;
-            if (!opts.silent) emit('r:output', { stream: 'stdout', text: outChunk });
-          }
-          if (errChunk) {
-            stderrAll += errChunk;
-            if (!opts.silent) emit('r:output', { stream: 'stderr', text: errChunk });
+          if (outChunk) stdoutAll += outChunk;
+          if (errChunk) stderrAll += errChunk;
+          if (!opts.silent) {
+            for (const ch of orderedChunks) {
+              const text = ch.stream === 'stdout' ? processViewMarkers(ch.text) : ch.text;
+              if (text) emit('r:output', { stream: ch.stream, text });
+            }
           }
           ok = true;
           break;
