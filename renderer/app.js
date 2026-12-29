@@ -7951,9 +7951,88 @@ boxplot(Sepal.Length ~ Species, data = iris,
   if (state.classicGui) toggleClassicGui(true);
   else syncClassicContextBar();
 
-  // First launch: open the Setup Wizard once the workbench is fully rendered (desktop only).
-  if (!isSetupComplete() && !window.studio?.isWeb) {
+  // First launch: open the Setup Wizard once the workbench is fully rendered.
+  // On web mode, the wizard automatically shows Language, Theme, and Preferences.
+  if (!isSetupComplete()) {
     window.studio?.buildInfo?.().then((b) => { state.appVersion = b?.version || ''; }).catch(() => {});
     setupWizard.open();
   }
+
+  // Horizontally scrollable & pointer-draggable single-row Top Bar (all versions)
+  (function wireTitlebarScrollAndDrag() {
+    const tb = $('titlebar');
+    if (!tb) return;
+    const updateScrollable = () => {
+      tb.classList.toggle('is-scrollable', tb.scrollWidth > tb.clientWidth + 2);
+    };
+    updateScrollable();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(updateScrollable);
+      ro.observe(tb);
+    }
+    window.addEventListener('resize', updateScrollable);
+
+    tb.addEventListener(
+      'wheel',
+      (e) => {
+        if (tb.scrollWidth <= tb.clientWidth + 2) return;
+        const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+        if (!delta) return;
+        e.preventDefault();
+        tb.scrollLeft += delta;
+      },
+      { passive: false }
+    );
+
+    let pointerDown = false;
+    let dragging = false;
+    let startX = 0;
+    let startScrollLeft = 0;
+    let suppressNextClick = false;
+
+    tb.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || tb.scrollWidth <= tb.clientWidth + 2) return;
+      if (e.target.closest('.menubar-dropdown')) return;
+      pointerDown = true;
+      dragging = false;
+      startX = e.clientX;
+      startScrollLeft = tb.scrollLeft;
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!pointerDown) return;
+      const dx = e.clientX - startX;
+      if (!dragging && Math.abs(dx) > 5) {
+        dragging = true;
+        suppressNextClick = true;
+        tb.classList.add('is-dragging');
+      }
+      if (dragging) {
+        tb.scrollLeft = startScrollLeft - dx;
+      }
+    });
+
+    const endDrag = () => {
+      if (!pointerDown) return;
+      pointerDown = false;
+      if (dragging) {
+        dragging = false;
+        tb.classList.remove('is-dragging');
+        setTimeout(() => { suppressNextClick = false; }, 0);
+      }
+    };
+    window.addEventListener('pointerup', endDrag);
+    window.addEventListener('pointercancel', endDrag);
+
+    tb.addEventListener(
+      'click',
+      (e) => {
+        if (!suppressNextClick) return;
+        suppressNextClick = false;
+        e.preventDefault();
+        e.stopPropagation();
+      },
+      true
+    );
+  })();
 })();

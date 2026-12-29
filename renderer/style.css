@@ -237,17 +237,33 @@ header.titlebar {
   border-bottom: 1px solid var(--bg-deep);
   display: flex;
   align-items: center;
+  flex-wrap: nowrap;
   gap: 6px;
   flex-shrink: 0;
   z-index: 40;
   user-select: none;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+header.titlebar::-webkit-scrollbar {
+  display: none;
+}
+header.titlebar.is-scrollable {
+  cursor: grab;
+}
+header.titlebar.is-dragging,
+header.titlebar.is-dragging * {
+  cursor: grabbing !important;
 }
 
 .titlebar-left {
   display: flex;
   align-items: center;
+  flex-wrap: nowrap;
   gap: 4px;
-  flex: 0 1 auto;
+  flex: 0 0 auto;
   min-width: 0;
 }
 
@@ -258,10 +274,10 @@ header.titlebar {
 }
 
 .titlebar-center {
-  flex: 1 1 110px;
+  flex: 1 0 auto;
   display: flex;
   justify-content: center;
-  min-width: 90px;
+  min-width: 26px;
 }
 
 .top-search-box {
@@ -294,6 +310,8 @@ header.titlebar {
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  flex-wrap: nowrap;
+  flex: 0 0 auto;
   gap: 2px;
 }
 
@@ -392,9 +410,10 @@ header.titlebar {
 }
 .menubar-dropdown {
   display: none;
-  position: absolute;
-  top: 100%;
+  position: fixed;
+  top: 34px;
   left: 0;
+  z-index: 200;
   min-width: 240px;
   max-width: min(380px, calc(100vw - 16px));
   max-height: calc(100vh - 42px);
@@ -3654,36 +3673,34 @@ html[data-theme="light"] .wizard-ok-btn { color: #FFFFFF; }
 
 @media (max-width: 1080px) {
   header.titlebar {
-    height: auto;
+    height: 34px;
     min-height: 34px;
-    flex-wrap: wrap;
-    row-gap: 3px;
-    column-gap: 6px;
-    padding: 3px 6px;
+    flex-wrap: nowrap;
+    gap: 5px;
+    padding: 0 6px;
   }
   .titlebar-left {
-    flex: 1 1 auto;
-    min-width: 0;
-    flex-wrap: wrap;
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
   }
   .titlebar-center {
-    flex: 0 0 auto;
-    min-width: 0;
+    flex: 1 0 auto;
+    min-width: 26px;
   }
   .titlebar-right {
     flex: 0 0 auto;
     margin-left: auto;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
   }
 }
 
 @media (max-width: 980px) {
   header.titlebar {
-    padding: 3px 4px;
+    padding: 0 4px;
     gap: 3px;
   }
   .menubar {
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     overflow: visible;
   }
   .menubar-trigger {

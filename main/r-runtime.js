@@ -618,8 +618,23 @@ if (is.null(.rcs_repos) || !length(.rcs_repos) || identical(unname(.rcs_repos["C
 }
 .rcs_auto_install_tried <- character()
 .rcs_missing_pkg <- function(msg) {
-  m <- regmatches(msg, regexec("there is no package called ['‘\\"]([^'’\\"]+)['’\\"]", msg))[[1L]]
-  if (length(m) >= 2L && grepl("^[A-Za-z][A-Za-z0-9.]*$", m[[2L]])) m[[2L]] else ""
+  m <- regmatches(msg, regexec("there is no package called ['‘\\"\`]([^'’\\"\`]+)['’\\"\`]", msg))[[1L]]
+  if (length(m) >= 2L && grepl("^[A-Za-z][A-Za-z0-9.]*$", m[[2L]])) return(m[[2L]])
+  m2 <- regmatches(msg, regexec("Package ['‘\\"\`]([^'’\\"\`]+)['’\\"\`] is required", msg))[[1L]]
+  if (length(m2) >= 2L && grepl("^[A-Za-z][A-Za-z0-9.]*$", m2[[2L]])) return(m2[[2L]])
+  ""
+}
+.rcs_ensure_pkgs <- function(pkgs) {
+  pkgs <- unique(pkgs[nzchar(pkgs) & grepl("^[A-Za-z][A-Za-z0-9.]*$", pkgs)])
+  if (!length(pkgs) || !dir.exists(.rcs_user_lib)) return(invisible(NULL))
+  missing <- pkgs[!vapply(pkgs, function(p) requireNamespace(p, quietly = TRUE), logical(1))]
+  missing <- setdiff(missing, .rcs_auto_install_tried)
+  if (!length(missing)) return(invisible(NULL))
+  .rcs_auto_install_tried <<- c(.rcs_auto_install_tried, missing)
+  cat(sprintf("Installing missing CRAN package(s): %s (first time only)...\\n", paste(missing, collapse = ", ")))
+  flush.console()
+  try(utils::install.packages(missing, lib = .rcs_user_lib, repos = "https://cloud.r-project.org", quiet = TRUE), silent = TRUE)
+  invisible(NULL)
 }
 .rcs_run_job <- function(job_file) {
   for (attempt in 1:4) {
@@ -946,10 +961,22 @@ on.exit({
   }`
       : '';
 
+    const basePkgs = new Set(['base', 'stats', 'utils', 'graphics', 'grDevices', 'datasets', 'methods', 'tools', 'parallel', 'splines', 'stats4', 'tcltk', 'compiler', 'grid']);
+    const refPkgs = new Set(reqPkgs || []);
+    const noComments = String(code || '').replace(/#[^\n]*/g, '');
+    for (const m of noComments.matchAll(/\b(?:library|require|requireNamespace)\s*\(\s*(?:package\s*=\s*)?['"]?([A-Za-z][A-Za-z0-9.]*)['"]?/g)) {
+      if (!basePkgs.has(m[1])) refPkgs.add(m[1]);
+    }
+    for (const m of noComments.matchAll(/\b([A-Za-z][A-Za-z0-9.]*):::?[A-Za-z.]/g)) {
+      if (!basePkgs.has(m[1])) refPkgs.add(m[1]);
+    }
+    const ensurePkgsVec = refPkgs.size ? `c(${[...refPkgs].map((p) => JSON.stringify(p)).join(', ')})` : 'character()';
+
     const jobScript = `
 local({
   ${openDeviceSnippet}
   .rcs_code <- ${rawRString(code)}
+  if (exists(".rcs_ensure_pkgs")) .rcs_ensure_pkgs(${ensurePkgsVec})
   ${attachSnippet}
   if (exists("run_code")) {
     run_code(

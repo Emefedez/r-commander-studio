@@ -15,7 +15,9 @@
    * It can be reopened at any time from Help > Setup Wizard or the command palette.
    */
   const STORAGE_KEY = 'rcs-setup-wizard';
-  const STEPS = ['language', 'theme', 'lsp', 'ai', 'prefs'];
+  const DESKTOP_STEPS = ['language', 'theme', 'lsp', 'ai', 'prefs'];
+  const WEB_STEPS = ['language', 'theme', 'prefs'];
+  const getSteps = () => (window.studio?.isWeb ? WEB_STEPS : DESKTOP_STEPS);
   const GITHUB_PROFILE_URL = 'https://github.com/Emefedez';
 
   function readState() {
@@ -77,7 +79,7 @@
       this.btnBack.addEventListener('click', () => this.go(this.index - 1));
       this.btnNext.addEventListener('click', () => {
         if (this.done) this.close();
-        else if (this.index >= STEPS.length - 1) this.finish();
+        else if (this.index >= getSteps().length - 1) this.finish();
         else this.go(this.index + 1);
       });
       document.addEventListener('keydown', (e) => {
@@ -122,7 +124,7 @@
 
     go(i) {
       if (this.done) return;
-      this.index = Math.max(0, Math.min(STEPS.length - 1, i));
+      this.index = Math.max(0, Math.min(getSteps().length - 1, i));
       this.render();
     }
 
@@ -148,7 +150,7 @@
         lastLightPreset: chosen.isLight ? chosen.id : cur.lastLightPreset || 'vscode-light'
       };
       saveSettings(next);
-      markSetupComplete({ skipped, version: this.getVersion(), step: STEPS[this.index] });
+      markSetupComplete({ skipped, version: this.getVersion(), step: getSteps()[this.index] });
       this.onSave?.(next, { skipped });
       if (skipped) {
         this.close();
@@ -172,8 +174,9 @@
       this.counterEl.hidden = this.done;
       this.btnNext.hidden = this.done;
       this.backdrop.querySelector('.wizard-modal')?.classList.toggle('is-done', this.done);
-      this.btnNext.textContent = this.index >= STEPS.length - 1 ? t('wizardFinish') : t('wizardNext');
-      this.counterEl.textContent = t('wizardStepOf', this.index + 1, STEPS.length);
+      const steps = getSteps();
+      this.btnNext.textContent = this.index >= steps.length - 1 ? t('wizardFinish') : t('wizardNext');
+      this.counterEl.textContent = t('wizardStepOf', this.index + 1, steps.length);
 
       this._renderStepper();
       if (this.done) {
@@ -182,7 +185,7 @@
         this._renderDone();
         return;
       }
-      const step = STEPS[this.index];
+      const step = getSteps()[this.index];
       this.bodyEl.textContent = '';
       this.bodyEl.dataset.step = step;
       if (step === 'language') this._renderLanguage();
@@ -206,7 +209,7 @@
         ai: t('wizardStepAi'),
         prefs: t('wizardStepPrefs')
       };
-      this.stepsEl.innerHTML = STEPS.map((id, i) => {
+      this.stepsEl.innerHTML = getSteps().map((id, i) => {
         const isDone = this.done || i < this.index;
         const cls = !this.done && i === this.index ? ' active' : isDone ? ' done' : '';
         const mark = isDone ? svg('check', { size: 11 }) : String(i + 1);
@@ -436,7 +439,7 @@
       }
       this.ai.providers = list;
       this.ai.state = 'loaded';
-      if (STEPS[this.index] === 'ai' && this.isOpen) this.render();
+      if (getSteps()[this.index] === 'ai' && this.isOpen) this.render();
     }
 
     _currentProvider() {
@@ -498,7 +501,7 @@
           }
           this.ai.state = 'idle';
           await this._loadProviders();
-          if (STEPS[this.index] === 'ai') this.render();
+          if (getSteps()[this.index] === 'ai') this.render();
         });
       }
     }

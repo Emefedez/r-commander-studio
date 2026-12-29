@@ -20,6 +20,15 @@
       document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape' && this.openIndex >= 0) this.closeAll();
       });
+      const tb = this.host.closest('#titlebar');
+      if (tb) {
+        tb.addEventListener('scroll', () => {
+          if (this.openIndex >= 0) this.closeAll();
+        }, { passive: true });
+      }
+      window.addEventListener('resize', () => {
+        if (this.openIndex >= 0) this.closeAll();
+      });
     }
 
     setTree(tree) {
@@ -350,13 +359,14 @@
           this.closeAll();
           this.openIndex = idx;
           wrap.classList.add('open');
+          const trRect = trigger.getBoundingClientRect();
+          dropdown.style.top = `${Math.round(trRect.bottom)}px`;
+          dropdown.style.left = `${Math.round(trRect.left)}px`;
+          dropdown.style.right = 'auto';
           const rect = dropdown.getBoundingClientRect();
           if (rect.right > window.innerWidth - 8) {
-            dropdown.style.left = 'auto';
-            dropdown.style.right = '0';
-          } else {
-            dropdown.style.left = '0';
-            dropdown.style.right = 'auto';
+            const clampedLeft = Math.max(4, Math.round(window.innerWidth - rect.width - 8));
+            dropdown.style.left = `${clampedLeft}px`;
           }
         };
 
