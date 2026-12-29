@@ -264,7 +264,7 @@ header.titlebar.is-dragging * {
   flex-wrap: nowrap;
   gap: 4px;
   flex: 0 0 auto;
-  min-width: 0;
+  min-width: max-content;
 }
 
 .titlebar-icon {
@@ -282,7 +282,9 @@ header.titlebar.is-dragging * {
 
 .top-search-box {
   width: 100%;
+  min-width: 26px;
   max-width: 185px;
+  flex-shrink: 0;
   height: 22px;
   padding: 0 7px;
   background: var(--bg-sidebar);
@@ -312,6 +314,7 @@ header.titlebar.is-dragging * {
   justify-content: flex-end;
   flex-wrap: nowrap;
   flex: 0 0 auto;
+  min-width: max-content;
   gap: 2px;
 }
 
@@ -369,14 +372,17 @@ header.titlebar.is-dragging * {
 .menubar {
   display: flex;
   align-items: center;
+  flex-wrap: nowrap;
+  flex: 0 0 auto;
   gap: 0;
-  min-width: 0;
+  min-width: max-content;
   overflow: visible;
 }
 .menubar-item {
   position: relative;
   display: inline-flex;
   align-items: center;
+  flex-shrink: 0;
 }
 .menubar-item + .menubar-item::before {
   content: '';
