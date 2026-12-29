@@ -676,7 +676,7 @@ if (file.exists("/tmp/runner.R")) {
   async function runCodeInWebR(code, opts = {}) {
     return enqueueR(async () => {
       const wr = await ensureWebR();
-      const transformed = rewriteSuperscripts(String(code ?? ''));
+      const transformed = rewriteSuperscripts(String(code ?? '')).replace(/\r\n?/g, '\n');
       if (!transformed.trim()) return { ok: true, stdout: '', stderr: '', plots: [] };
 
       // Pre-install explicitly required packages AND packages referenced via library()/require()/pkg::
@@ -1022,7 +1022,7 @@ local({
           : [{ startLine: 1, code: String(text || '') }];
         for (const seg of segments) {
           if (!seg.code.trim()) continue;
-          const code = rewriteSuperscripts(seg.code);
+          const code = rewriteSuperscripts(seg.code).replace(/\r\n?/g, '\n');
           const res = await evalJsonInWebR(`
 tryCatch({
   parse(text = ${rawRString(code)})

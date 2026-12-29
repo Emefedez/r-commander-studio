@@ -918,7 +918,7 @@ repeat {
       timeoutMs = 120000
     } = {}
   ) {
-    code = rewriteSuperscripts(code);
+    code = rewriteSuperscripts(code).replace(/\r\n?/g, '\n');
     const start = Date.now();
     const plotDir = capturePlots ? fs.mkdtempSync(path.join(os.tmpdir(), 'rcs-plots-')) : null;
     const wIn = Math.max(1.5, Number(plotWidth || 640) / 72).toFixed(3);
