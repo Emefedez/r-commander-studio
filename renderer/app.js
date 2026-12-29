@@ -3833,6 +3833,27 @@ boxplot(Sepal.Length ~ Species, data = iris,
     return res;
   }
 
+  function extractFencedRBlocks(text) {
+    const src = String(text || '');
+    if (!/^\s*```+\s*\{\s*[rR]\b/m.test(src)) return null;
+    const chunks = [];
+    const lines = src.split(/\r?\n/);
+    let inChunk = false;
+    let buf = [];
+    for (const line of lines) {
+      if (!inChunk && /^\s*```+\s*\{\s*[rR]\b[^}]*\}\s*$/.test(line)) {
+        inChunk = true;
+        buf = [];
+      } else if (inChunk && /^\s*```+\s*$/.test(line)) {
+        chunks.push(buf.join('\n'));
+        inChunk = false;
+      } else if (inChunk) {
+        buf.push(line);
+      }
+    }
+    return chunks.length ? chunks.join('\n\n') : null;
+  }
+
   function extractCodeToRun(all = false) {
     const tab = activeTab();
     if (!tab || tab.kind !== 'code') return '';
@@ -3841,31 +3862,27 @@ boxplot(Sepal.Length ~ Species, data = iris,
 
     if (all) {
       const full = model.getValue();
-      if (tab.language === 'rmd') {
-        const chunks = [];
-        const lines = full.split(/\r?\n/);
-        let inChunk = false;
-        let buf = [];
-        for (const line of lines) {
-          if (!inChunk && /^\s*```+\s*\{\s*r\b/i.test(line)) {
-            inChunk = true;
-            buf = [];
-          } else if (inChunk && /^\s*```+\s*$/.test(line)) {
-            chunks.push(buf.join('\n'));
-            inChunk = false;
-          } else if (inChunk) buf.push(line);
-        }
-        return chunks.join('\n\n');
+      const fenced = extractFencedRBlocks(full);
+      if (tab.language === 'rmd' || fenced !== null) {
+        return fenced || '';
       }
       return full;
     }
 
     const sel = ed?.getSelection();
-    if (sel && !sel.isEmpty()) return model.getValueInRange(sel);
+    if (sel && !sel.isEmpty()) {
+      const selected = model.getValueInRange(sel);
+      const fenced = extractFencedRBlocks(selected);
+      return fenced !== null ? fenced : selected;
+    }
 
     const pos = ed?.getPosition();
     if (!pos) return '';
     const lineText = model.getLineContent(pos.lineNumber);
+    // If cursor is on an Rmd chunk fence (```{r} or ```), run that whole R chunk instead of literal backticks
+    if (/^\s*```+/.test(lineText)) {
+      return extractRmdChunkToRun(false);
+    }
     if (all !== 'retain' && pos.lineNumber < model.getLineCount()) {
       ed.setPosition({ lineNumber: pos.lineNumber + 1, column: 1 });
     }

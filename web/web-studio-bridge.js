@@ -673,10 +673,27 @@ if (file.exists("/tmp/runner.R")) {
     return cleaned;
   }
 
+  let hasCompletedFirstRun = false;
+
   async function runCodeInWebR(code, opts = {}) {
     return enqueueR(async () => {
+      if (!hasCompletedFirstRun && !opts.silent) {
+        const lang = rcmdr ? rcmdr.getLanguage() : 'es';
+        emit('r:output', {
+          stream: 'stdout',
+          text:
+            lang === 'en'
+              ? 'First run of this webR session: this may take a few seconds while the runtime warms up (and downloads any needed CRAN packages). Subsequent runs will be much faster.\n'
+              : 'Primera ejecucion de esta sesion webR: puede tardar unos segundos mientras se prepara el entorno (y se descargan los paquetes CRAN necesarios). Las siguientes ejecuciones seran mucho mas rapidas.\n'
+        });
+      }
       const wr = await ensureWebR();
-      const transformed = rewriteSuperscripts(String(code ?? '')).replace(/\r\n?/g, '\n');
+      let rawCode = String(code ?? '').replace(/\r\n?/g, '\n');
+      if (/^\s*```+\s*\{\s*[rR]\b/m.test(rawCode)) {
+        const extracted = extractRmdChunks(rawCode).map((c) => c.code).join('\n\n');
+        if (extracted.trim()) rawCode = extracted;
+      }
+      const transformed = rewriteSuperscripts(rawCode);
       if (!transformed.trim()) return { ok: true, stdout: '', stderr: '', plots: [] };
 
       // Pre-install explicitly required packages AND packages referenced via library()/require()/pkg::
@@ -840,6 +857,7 @@ if (!is.null(.rcs_err)) stop(.rcs_err, call. = FALSE)
         // ignore plot dir read error
       }
 
+      hasCompletedFirstRun = true;
       return { ok, stdout: stdoutAll, stderr: stderrAll, plots };
     });
   }
@@ -1024,7 +1042,8 @@ local({
       setTimeout(async () => {
         if (!webRReady) return;
         const diagnostics = [];
-        const segments = isRmd
+        const hasFences = /^\s*```+\s*\{\s*[rR]\b/m.test(String(text || ''));
+        const segments = isRmd || hasFences
           ? extractRmdChunks(text)
           : [{ startLine: 1, code: String(text || '') }];
         for (const seg of segments) {

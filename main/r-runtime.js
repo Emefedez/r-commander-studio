@@ -918,7 +918,23 @@ repeat {
       timeoutMs = 120000
     } = {}
   ) {
-    code = rewriteSuperscripts(code).replace(/\r\n?/g, '\n');
+    let normalized = String(code ?? '').replace(/\r\n?/g, '\n');
+    if (/^\s*```+\s*\{\s*[rR]\b/m.test(normalized)) {
+      const chunks = [];
+      let inChunk = false;
+      let buf = [];
+      for (const line of normalized.split('\n')) {
+        if (!inChunk && /^\s*```+\s*\{\s*[rR]\b[^}]*\}\s*$/.test(line)) {
+          inChunk = true;
+          buf = [];
+        } else if (inChunk && /^\s*```+\s*$/.test(line)) {
+          chunks.push(buf.join('\n'));
+          inChunk = false;
+        } else if (inChunk) buf.push(line);
+      }
+      if (chunks.length) normalized = chunks.join('\n\n');
+    }
+    code = rewriteSuperscripts(normalized);
     const start = Date.now();
     const plotDir = capturePlots ? fs.mkdtempSync(path.join(os.tmpdir(), 'rcs-plots-')) : null;
     const wIn = Math.max(1.5, Number(plotWidth || 640) / 72).toFixed(3);
