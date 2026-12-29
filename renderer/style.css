@@ -432,6 +432,7 @@ header.titlebar.is-dragging * {
 .menubar-item.open > .menubar-dropdown { display: block; }
 .menubar-subwrap { position: relative; }
 .menubar-sub {
+  position: absolute;
   top: -4px;
   left: 100%;
   max-height: calc(100vh - 20px);
