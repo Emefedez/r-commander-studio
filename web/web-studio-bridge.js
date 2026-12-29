@@ -695,7 +695,7 @@ if (file.exists("/tmp/runner.R")) {
       const limitOutput = opts.limitOutput !== false ? 'TRUE' : 'FALSE';
       const maxItems = Math.max(1, Math.min(1000000, Math.floor(Number(opts.maxOutputItems) || 24)));
       const fixedNotation = opts.fixedNotation === true ? 'TRUE' : 'FALSE';
-      const quiet = opts.quiet === true ? 'TRUE' : 'FALSE';
+      const quiet = opts.quiet === false ? 'FALSE' : 'TRUE';
       const skipCmds = Array.isArray(opts.skipCommands) && opts.skipCommands.length
         ? `c(${opts.skipCommands.map((s) => JSON.stringify(String(s))).join(', ')})`
         : 'character()';
