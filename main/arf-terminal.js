@@ -1,9 +1,18 @@
 'use strict';
 
+const fs = require('node:fs');
+const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { EventEmitter } = require('node:events');
 const { findArf } = require('./r-runtime');
 const { rewriteSuperscripts } = require('../shared/r-superscripts');
+
+function resolveConPtyScript() {
+  const candidate = path.join(__dirname, 'win-conpty.ps1');
+  const unpacked = candidate.replace('app.asar', 'app.asar.unpacked');
+  if (unpacked !== candidate && fs.existsSync(unpacked)) return unpacked;
+  return candidate;
+}
 
 /**
  * Strips OSC / terminal title / cursor-positioning control sequences while keeping
@@ -110,13 +119,39 @@ else:
 
       let proc;
       if (process.platform === 'win32') {
-        // Windows does not have Unix python3 pty/termios/fcntl; spawn arf directly with piped stdio
-        proc = spawn(this.arfPath, [], {
-          cwd: this.cwd,
-          env,
-          windowsHide: true,
-          stdio: ['pipe', 'pipe', 'pipe']
-        });
+        // Windows: use native Win32 ConPTY via PowerShell/C# bridge for full interactive VT100/resize support
+        const conptyScript = resolveConPtyScript();
+        if (fs.existsSync(conptyScript)) {
+          proc = spawn(
+            'powershell.exe',
+            [
+              '-NoProfile',
+              '-ExecutionPolicy',
+              'Bypass',
+              '-File',
+              conptyScript,
+              '-ExePath',
+              this.arfPath,
+              '-Cols',
+              '100',
+              '-Rows',
+              '24'
+            ],
+            {
+              cwd: this.cwd,
+              env,
+              windowsHide: true,
+              stdio: ['pipe', 'pipe', 'pipe']
+            }
+          );
+        } else {
+          proc = spawn(this.arfPath, [], {
+            cwd: this.cwd,
+            env,
+            windowsHide: true,
+            stdio: ['pipe', 'pipe', 'pipe']
+          });
+        }
       } else {
         // macOS & Linux: use Python3 stdlib pty for full interactive VT100/resize support, fallback to direct spawn if python3 missing
         const pyBin = process.platform === 'darwin' && require('node:fs').existsSync('/usr/bin/python3') ? '/usr/bin/python3' : 'python3';
@@ -171,7 +206,7 @@ else:
   }
 
   resize(cols, rows) {
-    if (process.platform === 'win32' || !this._proc || !this._running) return false;
+    if (!this._proc || !this._running) return false;
     const c = Math.max(20, Math.min(400, Math.round(Number(cols) || 100)));
     const r = Math.max(4, Math.min(200, Math.round(Number(rows) || 24)));
     try {

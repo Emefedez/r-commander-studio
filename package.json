@@ -1,6 +1,6 @@
 {
   "name": "r-commander-studio",
-  "version": "0.1.47",
+  "version": "0.1.48",
   "description": "Standalone VS Code-style R + R Markdown IDE with Monaco Editor, 371 R Commander dialogs, R LSP + hover docs, arf & R terminals, interactive Data Viewer, Markdown Viewer, and NoteComplete Bridge",
   "author": "Emefedez <https://github.com/Emefedez>",
   "homepage": "https://github.com/Emefedez/r-commander-studio",
@@ -69,6 +69,7 @@
     ],
     "afterPack": "tools/mac-adhoc-sign.cjs",
     "asarUnpack": [
+      "main/win-conpty.ps1",
       "vendor/rcmdr/runner.R",
       "vendor/rcmdr/data/rcmdr-names.txt"
     ],
