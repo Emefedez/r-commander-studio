@@ -3,6 +3,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -13,6 +14,13 @@ const outArg = process.argv[2];
 const OUT_DIR = outArg ? path.resolve(outArg) : path.join(ROOT, 'dist-web');
 
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+let gitSha = '';
+try {
+  gitSha = execSync('git rev-parse --short HEAD', { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'] }).toString('utf8').trim();
+} catch {
+  gitSha = String(Date.now()).slice(-6);
+}
+const CACHE_BUST = `${pkg.version}-${gitSha}`;
 
 function rmrf(p) {
   if (fs.existsSync(p)) fs.rmSync(p, { recursive: true, force: true });
@@ -199,6 +207,16 @@ function buildWebHtml() {
   html = html.replace(
     '<link rel="stylesheet" href="style.css">',
     '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.css">\n  <link rel="stylesheet" href="style.css">'
+  );
+
+  // Append cache-busting query tag to all local JS/CSS assets so GitHub Pages updates immediately
+  html = html.replace(
+    /(<script\s+src=")(?!https?:\/\/)([^"]+\.js)(")/g,
+    `$1$2?v=${CACHE_BUST}$3`
+  );
+  html = html.replace(
+    /(<link\s+rel="stylesheet"\s+href=")(?!https?:\/\/)([^"]+\.css)(")/g,
+    `$1$2?v=${CACHE_BUST}$3`
   );
 
   return html;
