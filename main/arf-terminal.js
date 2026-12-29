@@ -212,6 +212,69 @@ else:
     return this.start();
   }
 
+  install(onProgress) {
+    return new Promise((resolve) => {
+      const report = (line) => {
+        if (typeof onProgress === 'function' && line) onProgress(String(line));
+      };
+      const isWin = process.platform === 'win32';
+      let child;
+      try {
+        if (isWin) {
+          report('Running official arf Windows installer (PowerShell)...\n');
+          child = spawn(
+            'powershell.exe',
+            [
+              '-NoProfile',
+              '-ExecutionPolicy',
+              'Bypass',
+              '-Command',
+              'irm https://github.com/eitsupi/arf/releases/latest/download/arf-console-installer.ps1 | iex'
+            ],
+            { cwd: this.cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }
+          );
+        } else {
+          report('Running official arf Unix installer (curl | sh)...\n');
+          child = spawn(
+            'sh',
+            [
+              '-c',
+              'curl --proto "=https" --tlsv1.2 -LsSf https://github.com/eitsupi/arf/releases/latest/download/arf-console-installer.sh | sh'
+            ],
+            { cwd: this.cwd, stdio: ['ignore', 'pipe', 'pipe'] }
+          );
+        }
+      } catch (err) {
+        resolve({ ok: false, error: err?.message || String(err), arfPath: null });
+        return;
+      }
+
+      let stderr = '';
+      child.stdout?.on('data', (b) => report(b.toString('utf8')));
+      child.stderr?.on('data', (b) => {
+        const txt = b.toString('utf8');
+        stderr += txt;
+        report(txt);
+      });
+      child.on('error', (err) => {
+        resolve({ ok: false, error: err?.message || String(err), arfPath: null });
+      });
+      child.on('close', (code) => {
+        this.arfPath = findArf();
+        if (this.arfPath) {
+          resolve({ ok: true, arfPath: this.arfPath, exitCode: code ?? 0 });
+        } else {
+          resolve({
+            ok: false,
+            exitCode: code ?? -1,
+            arfPath: null,
+            error: stderr.trim() || `Installer exited with code ${code}`
+          });
+        }
+      });
+    });
+  }
+
   stop() {
     if (this._proc) {
       try {

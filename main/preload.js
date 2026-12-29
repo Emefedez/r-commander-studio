@@ -62,6 +62,8 @@ contextBridge.exposeInMainWorld('studio', {
   arfResize: (payload) => ipcRenderer.invoke('arf:resize', payload),
   arfInterrupt: () => ipcRenderer.invoke('arf:interrupt'),
   arfRestart: () => ipcRenderer.invoke('arf:restart'),
+  arfInstall: () => ipcRenderer.invoke('arf:install'),
+  onArfInstallProgress: (cb) => subscribe('arf:installProgress', cb),
 
   // Interactive Table & Data Viewer
   tableGetPage: (payload) => ipcRenderer.invoke('table:getPage', payload),

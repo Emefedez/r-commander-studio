@@ -4604,3 +4604,50 @@ body.theme-dark .classic-msg-line.is-err { color: #f87171; }
   cursor: pointer;
 }
 .classic-picker-act:hover { background: var(--btn-sec-hover); color: var(--fg); border-color: var(--accent-purple); }
+
+/* Install arf banner inside arf tab */
+.arf-install-banner {
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--fg);
+  font-size: 12.5px;
+  overflow: auto;
+  height: 100%;
+  box-sizing: border-box;
+}
+.arf-install-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.arf-install-hint {
+  margin: 0;
+  color: var(--fg-muted);
+  max-width: 560px;
+}
+.arf-install-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.arf-install-status {
+  font-size: 11.5px;
+  color: var(--fg-muted);
+}
+.arf-install-log {
+  margin: 4px 0 0;
+  padding: 8px 10px;
+  background: var(--bg-console, #1e1f29);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  max-height: 160px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}

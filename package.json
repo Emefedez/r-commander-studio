@@ -1,6 +1,6 @@
 {
   "name": "r-commander-studio",
-  "version": "0.1.44",
+  "version": "0.1.45",
   "description": "Standalone VS Code-style R + R Markdown IDE with Monaco Editor, 371 R Commander dialogs, R LSP + hover docs, arf & R terminals, interactive Data Viewer, Markdown Viewer, and NoteComplete Bridge",
   "author": "Emefedez <https://github.com/Emefedez>",
   "homepage": "https://github.com/Emefedez/r-commander-studio",
@@ -13,6 +13,7 @@
     "start": "electron .",
     "test": "node --test tests/*.test.js",
     "sync-rcmdr": "node tools/sync-rcmdr.mjs",
+    "build:web": "node tools/build-web.mjs",
     "screenshots": "node tools/capture-screenshots.mjs",
     "install-desktop": "node -e \"require('./main/linux-integration').integrateLinuxDesktop({ createDesktopShortcut: true }).then(r => console.log('Installed:', r))\"",
     "dist": "node tools/stamp-build.mjs && electron-builder --publish never",

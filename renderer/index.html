@@ -320,6 +320,21 @@
             </div>
 
             <div class="dock-pane" id="dockArf" hidden>
+              <div class="arf-install-banner" id="arfInstallBanner" hidden>
+                <div class="arf-install-head">
+                  <span class="ico" data-icon="terminal" data-size="16"></span>
+                  <strong data-i18n="arfNotFound">No se encontró el ejecutable arf en PATH.</strong>
+                </div>
+                <p class="arf-install-hint" data-i18n="arfInstallHint">arf es una terminal moderna para R (eitsupi/arf). Instálala automáticamente para tu sistema:</p>
+                <div class="arf-install-actions">
+                  <button type="button" id="btnArfInstall" class="dlg-btn primary">
+                    <span class="ico" data-icon="download" data-size="13"></span>
+                    <span data-i18n="arfInstallBtn">Instalar arf</span>
+                  </button>
+                  <span id="arfInstallStatus" class="arf-install-status"></span>
+                </div>
+                <pre id="arfInstallLog" class="arf-install-log" hidden></pre>
+              </div>
               <div class="arf-xterm-host" id="arfXtermHost"></div>
               <div class="console-out" id="arfOut" hidden></div>
               <div class="console-input-row" hidden>

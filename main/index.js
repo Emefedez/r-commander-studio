@@ -637,6 +637,15 @@ function registerIpc() {
   ipcMain.handle('arf:resize', async (_e, { cols, rows } = {}) => ({ ok: arf ? arf.resize(cols, rows) : false }));
   ipcMain.handle('arf:interrupt', async () => ({ ok: arf ? arf.interrupt() : false }));
   ipcMain.handle('arf:restart', async () => ({ ok: arf ? arf.restart() : false }));
+  ipcMain.handle('arf:install', async () => {
+    if (!arf) return { ok: false, error: 'arf terminal service unavailable' };
+    const res = await arf.install((line) => sendToRenderer('arf:installProgress', { line }));
+    if (res.ok && res.arfPath && runtime) {
+      runtime.arfPath = res.arfPath;
+      runtime._envCache = null;
+    }
+    return res;
+  });
 
   ipcMain.handle('r:restart', async () => {
     await runtime.restartSession();

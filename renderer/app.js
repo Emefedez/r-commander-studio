@@ -15,31 +15,6 @@
     if (hadPriorLaunch) markSetupComplete({ migrated: true });
   }
 
-  const DEFAULT_R_SCRIPT = `# R Commander Studio — Quick Start
-data(mtcars)
-summary(mtcars[, c("mpg", "wt", "hp")])
-fit <- lm(mpg ~ wt + hp, data = mtcars)
-
-# Generate a plot (captured automatically in Plots)
-if (requireNamespace("ggplot2", quietly = TRUE)) {
-  library(ggplot2)
-  ggplot(mtcars, aes(x = wt, y = mpg, color = factor(cyl))) +
-    geom_point(size = 2.6, alpha = 0.85) +
-    geom_smooth(method = "lm", se = FALSE) +
-    labs(
-      title = "Fuel Efficiency vs. Vehicle Weight",
-      x = "Weight (1000 lbs)",
-      y = "Miles per Gallon",
-      color = "Cylinders"
-    ) +
-    theme_minimal()
-} else {
-  plot(mtcars$wt, mtcars$mpg, pch = 19, col = "#6272A4",
-       xlab = "Weight (1000 lbs)", ylab = "Miles per Gallon",
-       main = "Fuel Efficiency vs. Vehicle Weight")
-}
-`;
-
   const DEFAULT_RMD_DOC = `---
 title: "Exploratory Analysis"
 author: "R Commander Studio"
@@ -1612,7 +1587,24 @@ boxplot(Sepal.Length ~ Species, data = iris,
     appendAnsi($('arfOut'), text, cls, 'arf Terminal', 1200);
   }
 
+  function syncArfInstallBanner() {
+    const banner = $('arfInstallBanner');
+    const xtermHost = $('arfXtermHost');
+    if (!banner) return;
+    const showInstall = !state.arfAvailable && typeof window.studio?.arfInstall === 'function' && !window.studio?.isWeb;
+    banner.hidden = !showInstall;
+    if (xtermHost) xtermHost.hidden = showInstall;
+  }
+
   async function ensureArfStarted() {
+    syncArfInstallBanner();
+    if (!state.arfAvailable) {
+      if (!window.studio?.arfInstall || window.studio?.isWeb) {
+        initArfXterm();
+        appendArf(t('arfNotFound') + '\n', 'console-line-err');
+      }
+      return false;
+    }
     initArfXterm();
     requestAnimationFrame(() => {
       fitArfXterm();
@@ -1620,10 +1612,6 @@ boxplot(Sepal.Length ~ Species, data = iris,
       arfTerm?.focus();
     });
     if (state.arfStarted) return true;
-    if (!state.arfAvailable) {
-      appendArf(t('arfNotFound') + '\n', 'console-line-err');
-      return false;
-    }
     const res = await window.studio.arfStart();
     if (res?.ok) {
       state.arfStarted = true;
@@ -5805,11 +5793,17 @@ boxplot(Sepal.Length ~ Species, data = iris,
 
   // Starter tabs (marked isStarter: true so opening a real file or workspace folder replaces them cleanly!)
   createCodeTab({ name: 'report.Rmd', content: '', language: 'rmd', dirty: false, groupIndex: 0, isStarter: true });
-  createCodeTab({ name: 'analysis.R', content: DEFAULT_R_SCRIPT, language: 'r', dirty: false, groupIndex: 0, isStarter: true });
+  createCodeTab({ name: 'analysis.R', content: '', language: 'r', dirty: false, groupIndex: 0, isStarter: true });
 
   // --- Wire Main Process Events ---
   if (hasBridge) {
     window.studio.onROutput(({ stream, text }) => appendConsole(text, stream === 'stderr' ? 'console-line-err' : ''));
+    window.studio.onRVersion?.((ver) => {
+      if (ver) {
+        state.rVersion = ver;
+        refreshStatusBar();
+      }
+    });
     window.studio.onArfOutput(({ stream, raw, text }) => appendArf(text, stream === 'stderr' ? 'console-line-err' : '', raw));
     window.studio.onRViewTable(({ name, title, source }) =>
       openRTableTab({ objectName: name, title: title || name, source: source || 'global', editable: false })
@@ -7356,6 +7350,50 @@ boxplot(Sepal.Length ~ Species, data = iris,
     showToast(state.runTarget === 'arf' ? t('runTargetArf') : t('runTargetR'));
   });
 
+  // Install arf button (Linux / macOS / Windows) when arf is not detected
+  if (hasBridge && typeof window.studio.onArfInstallProgress === 'function') {
+    window.studio.onArfInstallProgress(({ line } = {}) => {
+      const log = $('arfInstallLog');
+      if (!log || !line) return;
+      log.hidden = false;
+      log.textContent += line;
+      log.scrollTop = log.scrollHeight;
+    });
+  }
+  $('btnArfInstall')?.addEventListener('click', async () => {
+    if (!hasBridge || typeof window.studio.arfInstall !== 'function') return;
+    const btn = $('btnArfInstall');
+    const status = $('arfInstallStatus');
+    const log = $('arfInstallLog');
+    btn.disabled = true;
+    if (status) status.textContent = t('arfInstalling');
+    if (log) {
+      log.hidden = false;
+      log.textContent = '';
+    }
+    try {
+      const res = await window.studio.arfInstall();
+      if (res?.ok) {
+        state.arfAvailable = true;
+        if (status) status.textContent = t('arfInstallSuccess', res.arfPath || 'arf');
+        showToast(t('arfInstallSuccess', res.arfPath || 'arf'));
+        syncArfInstallBanner();
+        refreshStatusBar();
+        await ensureArfStarted();
+      } else {
+        const msg = t('arfInstallFailed', res?.error || 'unknown error');
+        if (status) status.textContent = msg;
+        showToast(msg);
+      }
+    } catch (err) {
+      const msg = t('arfInstallFailed', err?.message || String(err));
+      if (status) status.textContent = msg;
+      showToast(msg);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
   // --- Classic R Commander GUI Mode (with tabs, dark mode, LSP, syntax & preview) ---
   state.classicGui = localStorage.getItem('rcs-classic-gui') === '1';
   let classicMsgSeq = 0;
@@ -7913,8 +7951,8 @@ boxplot(Sepal.Length ~ Species, data = iris,
   if (state.classicGui) toggleClassicGui(true);
   else syncClassicContextBar();
 
-  // First launch: open the Setup Wizard once the workbench is fully rendered.
-  if (!isSetupComplete()) {
+  // First launch: open the Setup Wizard once the workbench is fully rendered (desktop only).
+  if (!isSetupComplete() && !window.studio?.isWeb) {
     window.studio?.buildInfo?.().then((b) => { state.appVersion = b?.version || ''; }).catch(() => {});
     setupWizard.open();
   }

@@ -105,10 +105,19 @@ function findRBinary() {
 
 function findArf() {
   const home = os.homedir();
+  const exe = process.platform === 'win32' ? 'arf.exe' : 'arf';
   const extra = [
-    path.join(home, '.cargo', 'bin', process.platform === 'win32' ? 'arf.exe' : 'arf'),
-    '/usr/local/bin/arf',
-    '/usr/bin/arf'
+    path.join(home, '.cargo', 'bin', exe),
+    path.join(home, '.local', 'bin', exe),
+    ...(process.platform === 'win32'
+      ? [
+          path.join(process.env.LOCALAPPDATA || path.join(home, 'AppData', 'Local'), 'arf', exe),
+          path.join(process.env.LOCALAPPDATA || path.join(home, 'AppData', 'Local'), 'Programs', 'arf', exe),
+          path.join(process.env.LOCALAPPDATA || path.join(home, 'AppData', 'Local'), 'Microsoft', 'WinGet', 'Links', exe),
+          path.join(home, '.arf', 'bin', exe),
+          path.join(home, 'scoop', 'shims', exe)
+        ]
+      : ['/opt/homebrew/bin/arf', '/usr/local/bin/arf', '/usr/bin/arf'])
   ];
   return findExecutable('arf', extra);
 }
