@@ -7943,7 +7943,7 @@ boxplot(Sepal.Length ~ Species, data = iris,
   };
 
   appendConsole(
-    t('consoleReady', state.rVersion ? `R ${state.rVersion}` : t('statusRNotFound'), init.rcmdrCount) + '\n',
+    t('consoleReady', init.version || state.appVersion || '0.1', state.rVersion ? `R ${state.rVersion}` : t('statusRNotFound'), init.rcmdrCount) + '\n',
     'console-line-meta'
   );
   appendClassicMessage(state.rVersion ? `R Version ${state.rVersion}` : t('statusRNotFound'), 'note');

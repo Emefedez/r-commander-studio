@@ -372,6 +372,7 @@ function registerIpc() {
     const monacoVsDir = path.join(__dirname, '..', 'node_modules', 'monaco-editor', 'min', 'vs');
     const queued = pendingOpenPaths.splice(0, pendingOpenPaths.length);
     return {
+      version: app.getVersion(),
       env,
       bridge: bridge ? { port: bridge.port, protocolVersion: 1 } : null,
       tree: rcmdr.getTree(mainI18n.getLang()),

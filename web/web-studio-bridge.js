@@ -1362,6 +1362,7 @@ tryCatch({
 
     async getInitInfo() {
       return {
+        version: BUILD_VERSION,
         env: {
           rVersion: webRVersion || 'webR (loading...)',
           rscriptPath: 'webR',
