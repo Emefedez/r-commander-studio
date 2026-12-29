@@ -602,14 +602,32 @@ if (file.exists("/tmp/runner.R")) {
     return bootWebR();
   }
 
+  const BASE_R_PKGS = new Set([
+    'base', 'stats', 'utils', 'graphics', 'grDevices', 'datasets', 'methods',
+    'tools', 'parallel', 'splines', 'stats4', 'tcltk', 'compiler', 'grid', 'webr'
+  ]);
+
+  function extractReferencedPackages(code) {
+    const found = new Set();
+    // Strip comments so commented-out library() calls don't trigger installs
+    const noComments = String(code || '').replace(/#[^\n]*/g, '');
+    for (const m of noComments.matchAll(/\b(?:library|require|requireNamespace)\s*\(\s*(?:package\s*=\s*)?['"]?([A-Za-z][A-Za-z0-9.]*)['"]?/g)) {
+      if (!BASE_R_PKGS.has(m[1])) found.add(m[1]);
+    }
+    for (const m of noComments.matchAll(/\b([A-Za-z][A-Za-z0-9.]*):::?[A-Za-z.]/g)) {
+      if (!BASE_R_PKGS.has(m[1])) found.add(m[1]);
+    }
+    return [...found];
+  }
+
   function extractMissingPkg(msg) {
-    const m = /there is no package called ['‘"]([^'’"]+)['’"]/i.exec(String(msg || ''));
+    const m = /there is no package called ['‘"`]([^'’"`]+)['’"`]/i.exec(String(msg || ''));
     if (m && /^[A-Za-z][A-Za-z0-9.]*$/.test(m[1])) return m[1];
     return '';
   }
 
   async function installWebRPackages(pkgs = []) {
-    const list = [...new Set((pkgs || []).filter((p) => typeof p === 'string' && /^[A-Za-z][A-Za-z0-9.]*$/.test(p)))];
+    const list = [...new Set((pkgs || []).filter((p) => typeof p === 'string' && /^[A-Za-z][A-Za-z0-9.]*$/.test(p) && !BASE_R_PKGS.has(p)))];
     if (!list.length) return { ok: true, installed: [] };
     const wr = await ensureWebR();
     const missing = [];
@@ -627,7 +645,7 @@ if (file.exists("/tmp/runner.R")) {
       text: `Installing CRAN WebAssembly package(s): ${missing.join(', ')}...\n`
     });
     try {
-      await wr.installPackages(missing, { quiet: false, mount: true });
+      await wr.installPackages(missing, { quiet: false });
       symbolCache = null;
       return { ok: true, installed: missing };
     } catch (err) {
@@ -661,9 +679,13 @@ if (file.exists("/tmp/runner.R")) {
       const transformed = rewriteSuperscripts(String(code ?? ''));
       if (!transformed.trim()) return { ok: true, stdout: '', stderr: '', plots: [] };
 
-      // Pre-install explicitly required packages (e.g. from R Commander dialogs)
-      if (Array.isArray(opts.require) && opts.require.length) {
-        await installWebRPackages(opts.require);
+      // Pre-install explicitly required packages AND packages referenced via library()/require()/pkg::
+      const autoPkgs = [
+        ...(Array.isArray(opts.require) ? opts.require : []),
+        ...extractReferencedPackages(transformed)
+      ];
+      if (autoPkgs.length) {
+        await installWebRPackages(autoPkgs);
       }
 
       const plotDir = `/tmp/rcs_plots_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
@@ -735,6 +757,12 @@ if (!is.null(.rcs_err)) stop(.rcs_err, call. = FALSE)
             else if (item.type === 'stderr') errChunk += item.data + '\n';
           }
           outChunk = processViewMarkers(outChunk);
+          const missingFromStream = extractMissingPkg(errChunk || outChunk);
+          if (missingFromStream && !autoInstallTried.has(missingFromStream)) {
+            autoInstallTried.add(missingFromStream);
+            const inst = await installWebRPackages([missingFromStream]);
+            if (inst.ok) continue;
+          }
           if (outChunk) {
             stdoutAll += outChunk;
             if (!opts.silent) emit('r:output', { stream: 'stdout', text: outChunk });
