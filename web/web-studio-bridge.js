@@ -19,6 +19,7 @@
   const serializeDelimited = bundle.serializeDelimited;
   const toMarkdownTable = bundle.toMarkdownTable;
   const runnerRSource = bundle.runnerRSource || '';
+  const webrTcltkShimRSource = bundle.webrTcltkShimRSource || '';
   const BUILD_VERSION = bundle.version || '0.1.45';
 
   const rcmdr = RcmdrService ? new RcmdrService() : null;
@@ -553,10 +554,16 @@ if (file.exists("/tmp/runner.R")) {
         await wr.init();
         webR = wr;
 
-        // Write runner.R into webR virtual FS and initialize harness
+        // Write runner.R & webR tcltk/Rcmdr/TeachStat shim into webR virtual FS and initialize harness
         await wr.FS.writeFile('/tmp/runner.R', new TextEncoder().encode(runnerRSource));
+        if (webrTcltkShimRSource) {
+          await wr.FS.writeFile('/tmp/webr-tcltk-shim.R', new TextEncoder().encode(webrTcltkShimRSource));
+        }
         await syncAllVfsToWebR(wr);
         await wr.evalRVoid(HARNESS_R);
+        if (webrTcltkShimRSource) {
+          await wr.evalRVoid('try({ source("/tmp/webr-tcltk-shim.R"); install_webr_tcltk_shims() }, silent = TRUE)');
+        }
 
         // Read R version
         try {
@@ -604,7 +611,8 @@ if (file.exists("/tmp/runner.R")) {
 
   const BASE_R_PKGS = new Set([
     'base', 'stats', 'utils', 'graphics', 'grDevices', 'datasets', 'methods',
-    'tools', 'parallel', 'splines', 'stats4', 'tcltk', 'compiler', 'grid', 'webr'
+    'tools', 'parallel', 'splines', 'stats4', 'tcltk', 'tcltk2', 'compiler', 'grid', 'webr',
+    'Rcmdr', 'RcmdrPlugin.TeachStat'
   ]);
 
   function extractReferencedPackages(code) {

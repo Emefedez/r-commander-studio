@@ -513,6 +513,317 @@ plotRegions <- function(D, add = FALSE, regions = NULL, col = "gray", legend = T
   invisible(NULL)
 }
 
+.rcs_skew_kurt <- function(x, type = "2") {
+  x <- x[is.finite(x)]
+  n <- length(x)
+  if (n < 3L) return(c(skewness = NA_real_, kurtosis = NA_real_))
+  m <- mean(x)
+  m2 <- mean((x - m)^2)
+  if (m2 <= 0) return(c(skewness = NA_real_, kurtosis = NA_real_))
+  m3 <- mean((x - m)^3)
+  m4 <- mean((x - m)^4)
+  g1 <- m3 / (m2^1.5)
+  g2 <- m4 / (m2^2) - 3
+  tp <- as.character(type)[1L]
+  if (tp == "2" && n > 3L) {
+    sk <- g1 * sqrt(n * (n - 1)) / (n - 2)
+    ku <- ((n + 1) * g2 + 6) * (n - 1) / ((n - 2) * (n - 3))
+    return(c(skewness = sk, kurtosis = ku))
+  }
+  if (tp == "3") {
+    sk <- g1 * ((1 - 1 / n)^1.5)
+    ku <- (g2 + 3) * ((1 - 1 / n)^2) - 3
+    return(c(skewness = sk, kurtosis = ku))
+  }
+  c(skewness = g1, kurtosis = g2)
+}
+
+.rcs_vec_summary <- function(x, statistics = c("mean", "sd", "IQR", "quantiles"),
+                             quantiles = c(0, 0.25, 0.5, 0.75, 1), type = "2") {
+  valid <- x[is.finite(x)]
+  n <- length(valid)
+  na_n <- sum(!is.finite(x))
+  res <- numeric()
+  if ("mean" %in% statistics) res["mean"] <- if (n) mean(valid) else NA_real_
+  if ("sd" %in% statistics) res["sd"] <- if (n > 1L) stats::sd(valid) else NA_real_
+  if ("se(mean)" %in% statistics) res["se(mean)"] <- if (n > 1L) stats::sd(valid) / sqrt(n) else NA_real_
+  if ("IQR" %in% statistics) res["IQR"] <- if (n) stats::IQR(valid) else NA_real_
+  if ("cv" %in% statistics) {
+    mu <- if (n) mean(valid) else NA_real_
+    res["cv"] <- if (n > 1L && is.finite(mu) && mu != 0) stats::sd(valid) / abs(mu) else NA_real_
+  }
+  if (any(c("skewness", "kurtosis") %in% statistics)) {
+    sk <- .rcs_skew_kurt(valid, type = type)
+    if ("skewness" %in% statistics) res["skewness"] <- sk[["skewness"]]
+    if ("kurtosis" %in% statistics) res["kurtosis"] <- sk[["kurtosis"]]
+  }
+  if ("quantiles" %in% statistics && !is.null(quantiles) && length(quantiles)) {
+    qs <- if (n) stats::quantile(valid, probs = quantiles, names = FALSE) else rep(NA_real_, length(quantiles))
+    names(qs) <- paste0(round(quantiles * 100, 4), "%")
+    res <- c(res, qs)
+  }
+  res["n"] <- n
+  if (na_n > 0L) res["NA"] <- na_n
+  res
+}
+
+calcular_frecuencia <- function(df.nominal = NULL, ordenado.frec = FALSE, df.ordinal = NULL,
+                                cuantil.p = 0.5, iprint = TRUE) {
+  out <- list()
+  handle_df <- function(df, is_ord) {
+    if (is.null(df)) return(NULL)
+    if (!is.data.frame(df)) df <- as.data.frame(df)
+    for (nm in names(df)) {
+      v <- df[[nm]]
+      v <- v[!is.na(v)]
+      tab <- table(v)
+      if (!is_ord && isTRUE(ordenado.frec)) tab <- sort(tab, decreasing = TRUE)
+      ni <- as.integer(tab)
+      fi <- ni / sum(ni)
+      tbl <- data.frame(ni = ni, fi = round(fi, 4), row.names = names(tab))
+      if (is_ord) {
+        tbl$Ni <- cumsum(ni)
+        tbl$Fi <- round(cumsum(fi), 4)
+        idx <- which(tbl$Fi >= cuantil.p)[1L]
+        attr(tbl, "quantile") <- if (!is.na(idx)) rownames(tbl)[idx] else NA_character_
+      }
+      out[[nm]] <<- tbl
+      if (isTRUE(iprint)) {
+        cat("\nVariable:", nm, "\n")
+        print(tbl)
+        if (is_ord) cat(sprintf("Quantile (p = %g): %s\n", cuantil.p, attr(tbl, "quantile")))
+      }
+    }
+  }
+  handle_df(df.nominal, FALSE)
+  handle_df(df.ordinal, TRUE)
+  invisible(out)
+}
+
+calcularResumenVariablesContinuas <- function(data, groups = NULL,
+                                              statistics = c("mean", "sd", "IQR", "quantiles"),
+                                              quantiles = c(0, 0.25, 0.5, 0.75, 1),
+                                              type = "2", tablaFrecuencia = FALSE, cortes = NULL) {
+  df <- if (is.data.frame(data)) data else data.frame(x = data)
+  out <- list()
+  for (nm in names(df)) {
+    x <- df[[nm]]
+    if (is.null(groups)) {
+      mat <- rbind(.rcs_vec_summary(x, statistics, quantiles, type))
+      rownames(mat) <- nm
+      out[[nm]] <- mat
+    } else {
+      g <- as.factor(groups)
+      rows <- lapply(levels(g), function(lv) .rcs_vec_summary(x[g == lv], statistics, quantiles, type))
+      mat <- do.call(rbind, rows)
+      rownames(mat) <- levels(g)
+      out[[nm]] <- mat
+    }
+    if (isTRUE(tablaFrecuencia)) {
+      valid <- x[is.finite(x)]
+      brks <- if (is.null(cortes)) "Sturges" else cortes
+      h <- graphics::hist(valid, breaks = brks, plot = FALSE)
+      ni <- h$counts
+      fi <- ni / sum(ni)
+      labels <- paste0("(", signif(h$breaks[-length(h$breaks)], 5), ", ", signif(h$breaks[-1L], 5), "]")
+      out[[paste0(nm, "_freq")]] <- data.frame(Interval = labels, ni = ni, fi = round(fi, 4),
+                                               Ni = cumsum(ni), Fi = round(cumsum(fi), 4))
+    }
+  }
+  if (length(out) == 1L) return(out[[1L]])
+  out
+}
+
+calcularResumenVariablesDiscretas <- function(data,
+                                              statistics = c("mean", "sd", "IQR", "quantiles"),
+                                              quantiles = c(0, 0.25, 0.5, 0.75, 1),
+                                              groups = NULL, tablaFrecuencia = FALSE, cortes = NULL) {
+  df <- if (is.data.frame(data)) data else data.frame(x = data)
+  out <- list()
+  for (nm in names(df)) {
+    x <- df[[nm]]
+    if (is.null(groups)) {
+      mat <- rbind(.rcs_vec_summary(x, statistics, quantiles, "2"))
+      rownames(mat) <- nm
+      out[[nm]] <- mat
+    } else {
+      g <- as.factor(groups)
+      rows <- lapply(levels(g), function(lv) .rcs_vec_summary(x[g == lv], statistics, quantiles, "2"))
+      mat <- do.call(rbind, rows)
+      rownames(mat) <- levels(g)
+      out[[nm]] <- mat
+    }
+    if (isTRUE(tablaFrecuencia)) {
+      valid <- x[is.finite(x)]
+      tab <- table(valid)
+      ni <- as.integer(tab)
+      fi <- ni / sum(ni)
+      out[[paste0(nm, "_freq")]] <- data.frame(Value = names(tab), ni = ni, fi = round(fi, 4),
+                                               Ni = cumsum(ni), Fi = round(cumsum(fi), 4))
+    }
+  }
+  if (length(out) == 1L) return(out[[1L]])
+  out
+}
+
+W.numSummary <- function(data, statistics = c("mean", "sd", "IQR", "quantiles"),
+                         quantiles = c(0, 0.25, 0.5, 0.75, 1), weights = NULL, groups = NULL) {
+  df <- if (is.data.frame(data)) data else data.frame(x = data)
+  w_summary <- function(x, w) {
+    ok <- is.finite(x) & is.finite(w) & w > 0
+    x <- x[ok]; w <- w[ok]
+    if (!length(x)) return(c(mean = NA_real_, sd = NA_real_, n = 0))
+    wn <- w / sum(w)
+    mu <- sum(wn * x)
+    v <- sum(wn * (x - mu)^2)
+    ord <- order(x)
+    xo <- x[ord]; cw <- cumsum(wn[ord])
+    wq <- function(p) xo[min(which(cw >= p)[1L], length(xo))]
+    res <- numeric()
+    if ("mean" %in% statistics) res["mean"] <- mu
+    if ("sd" %in% statistics) res["sd"] <- sqrt(v)
+    if ("se(mean)" %in% statistics) res["se(mean)"] <- sqrt(v / sum(w))
+    if ("IQR" %in% statistics) res["IQR"] <- wq(0.75) - wq(0.25)
+    if ("cv" %in% statistics) res["cv"] <- if (mu != 0) sqrt(v) / abs(mu) else NA_real_
+    if ("quantiles" %in% statistics && !is.null(quantiles) && length(quantiles)) {
+      qs <- vapply(quantiles, wq, numeric(1))
+      names(qs) <- paste0(round(quantiles * 100, 4), "%")
+      res <- c(res, qs)
+    }
+    res["sum(w)"] <- sum(w)
+    res
+  }
+  w_all <- if (is.null(weights)) rep(1, nrow(df)) else weights
+  out <- list()
+  for (nm in names(df)) {
+    x <- df[[nm]]
+    if (is.null(groups)) {
+      mat <- rbind(w_summary(x, w_all))
+      rownames(mat) <- nm
+      out[[nm]] <- mat
+    } else {
+      g <- as.factor(groups)
+      rows <- lapply(levels(g), function(lv) w_summary(x[g == lv], w_all[g == lv]))
+      mat <- do.call(rbind, rows)
+      rownames(mat) <- levels(g)
+      out[[nm]] <- mat
+    }
+  }
+  if (length(out) == 1L) return(out[[1L]])
+  out
+}
+
+calcularResumenDatosTabulados <- function(l_inf, l_sup, ni,
+                                          statistics = c("mean", "sd", "IQR", "quantiles"),
+                                          quantiles = c(0, 0.25, 0.5, 0.75, 1),
+                                          tablaFrecuencia = FALSE) {
+  mc <- (l_inf + l_sup) / 2
+  N <- sum(ni)
+  fi <- ni / N
+  Ni <- cumsum(ni)
+  Fi <- cumsum(fi)
+  mu <- sum(mc * ni) / N
+  v <- sum(ni * (mc - mu)^2) / N
+  sd_val <- sqrt(v)
+  interp_q <- function(p) {
+    target <- p * N
+    idx <- which(Ni >= target)[1L]
+    if (is.na(idx)) return(l_sup[length(l_sup)])
+    prev_N <- if (idx > 1L) Ni[idx - 1L] else 0
+    l_inf[idx] + ((target - prev_N) / ni[idx]) * (l_sup[idx] - l_inf[idx])
+  }
+  res <- numeric()
+  if ("mean" %in% statistics) res["mean"] <- mu
+  if ("sd" %in% statistics) res["sd"] <- sd_val
+  if ("se(mean)" %in% statistics) res["se(mean)"] <- sd_val / sqrt(N)
+  if ("IQR" %in% statistics) res["IQR"] <- interp_q(0.75) - interp_q(0.25)
+  if ("mode" %in% statistics) {
+    amp <- l_sup - l_inf
+    dens <- ni / amp
+    mi <- which.max(dens)
+    d1 <- dens[mi] - if (mi > 1L) dens[mi - 1L] else 0
+    d2 <- dens[mi] - if (mi < length(dens)) dens[mi + 1L] else 0
+    res["mode"] <- l_inf[mi] + (d1 / (d1 + d2)) * amp[mi]
+  }
+  if ("cv" %in% statistics) res["cv"] <- if (mu != 0) sd_val / abs(mu) else NA_real_
+  if ("quantiles" %in% statistics && !is.null(quantiles) && length(quantiles)) {
+    qs <- vapply(quantiles, interp_q, numeric(1))
+    names(qs) <- paste0(round(quantiles * 100, 4), "%")
+    res <- c(res, qs)
+  }
+  if (isTRUE(tablaFrecuencia)) {
+    tbl <- data.frame(l_inf = l_inf, l_sup = l_sup, mc = mc, ni = ni, fi = round(fi, 4), Ni = Ni, Fi = round(Fi, 4))
+    return(list(statistics = res, table = tbl))
+  }
+  res
+}
+
+twolevelfactor.runs.test <- function(x) {
+  dname <- deparse(substitute(x))
+  f <- droplevels(as.factor(x[!is.na(x)]))
+  if (nlevels(f) != 2L) stop("twolevelfactor.runs.test requires a factor with exactly 2 levels.", call. = FALSE)
+  levs <- levels(f)
+  n1 <- sum(f == levs[1L])
+  n2 <- sum(f == levs[2L])
+  runs <- length(rle(as.character(f))$values)
+  mu <- 1 + (2 * n1 * n2) / (n1 + n2)
+  sd_r <- sqrt((2 * n1 * n2 * (2 * n1 * n2 - n1 - n2)) / (((n1 + n2)^2) * (n1 + n2 - 1)))
+  z <- (runs - mu) / sd_r
+  pval <- 2 * stats::pnorm(-abs(z))
+  structure(list(
+    statistic = c(Standardized.Runs = z),
+    parameter = c(Runs = runs, n1 = n1, n2 = n2),
+    p.value = pval,
+    method = "Runs Test for Randomness",
+    data.name = dname
+  ), class = "htest")
+}
+
+numeric.runs.test <- function(x, threshold = stats::median(x, na.rm = TRUE), plot = FALSE) {
+  dname <- deparse(substitute(x))
+  valid <- x[is.finite(x)]
+  above <- valid[valid != threshold] > threshold
+  f <- factor(above, levels = c(FALSE, TRUE), labels = c("Below", "Above"))
+  res <- twolevelfactor.runs.test(f)
+  res$data.name <- paste0(dname, " (threshold = ", signif(threshold, 5), ")")
+  if (isTRUE(plot)) {
+    graphics::plot(seq_along(valid), valid, type = "o", pch = 19, xlab = "Index", ylab = dname,
+                   main = paste("Runs Test:", dname))
+    graphics::abline(h = threshold, col = "#FF5555", lty = 2, lwd = 2)
+  }
+  res
+}
+
+aovremm <- function(formula, data) {
+  fit <- stats::aov(formula, data = data)
+  sm <- summary(fit)[[1L]]
+  ms_b <- sm[1L, "Mean Sq"]
+  ms_w <- sm[2L, "Mean Sq"]
+  df_b <- sm[1L, "Df"]
+  mf <- stats::model.frame(formula, data = data)
+  ns <- as.numeric(table(mf[[2L]]))
+  N <- sum(ns)
+  n0 <- (N - sum(ns^2) / N) / df_b
+  var_between <- max(0, (ms_b - ms_w) / n0)
+  var_within <- ms_w
+  vc <- data.frame(Component = c("Between groups", "Within groups"), Variance = c(var_between, var_within))
+  print(summary(fit))
+  cat("\nVariance Components (Method of Moments):\n")
+  print(vc, row.names = FALSE)
+  invisible(list(model = fit, variance.components = vc))
+}
+
+aovreml <- function(formula, data, REML = TRUE, Lconfint = TRUE) {
+  if (requireNamespace("lme4", quietly = TRUE)) {
+    fit <- lme4::lmer(formula, data = data, REML = REML)
+    print(summary(fit))
+    return(invisible(list(model = fit)))
+  }
+  # Fallback to method-of-moments one-way ANOVA when lme4 is unavailable (e.g., webR)
+  f_txt <- gsub("\\(\\s*1\\s*\\|\\s*([^)]+)\\)", "\\1", paste(deparse(formula), collapse = " "))
+  aovremm(stats::as.formula(f_txt), data = data)
+}
+
 # The viewer of the R extension writes lists as JSON, which fails for lists that
 # carry a class jsonlite does not know (a histogram, a test result...), so clicking
 # such an object in the Workspace panel raised "No method asJSON S3 class".

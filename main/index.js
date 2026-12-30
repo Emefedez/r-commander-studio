@@ -256,7 +256,7 @@ function buildAppMenu(lang = mainI18n.getLang()) {
 }
 
 function createWindow() {
-  const iconPath = path.join(__dirname, '..', 'assets', 'icon.svg');
+  const iconPath = path.join(__dirname, '..', 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
   mainWindow = new BrowserWindow({
     width: 1460,
     height: 920,
@@ -369,6 +369,11 @@ function registerIpc() {
   ipcMain.handle('studio:init', async () => {
     rendererReady = true;
     const env = await runtime.probeEnvironment();
+    if (env.rscriptPath && (!env.packages?.['RcmdrPlugin.TeachStat'] || !env.packages?.Rcmdr || !env.packages?.distr || !env.packages?.distrEx)) {
+      runtime.ensureCorePackagesInBackground({
+        onProgress: (msg) => sendToRenderer('r:output', { stream: 'stdout', text: msg })
+      }).catch(() => {});
+    }
     const monacoVsDir = path.join(__dirname, '..', 'node_modules', 'monaco-editor', 'min', 'vs');
     const queued = pendingOpenPaths.splice(0, pendingOpenPaths.length);
     return {
@@ -965,7 +970,7 @@ function registerIpc() {
   });
 
   ipcMain.handle('studio:openOutputWindow', async (_e, { title, htmlContent, rawText, code, sourceLabel, isLight } = {}) => {
-    const iconPath = path.join(__dirname, '..', 'assets', 'icon.png');
+    const iconPath = path.join(__dirname, '..', 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
     const win = new BrowserWindow({
       width: 860,
       height: 640,

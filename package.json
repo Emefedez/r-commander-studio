@@ -1,6 +1,6 @@
 {
   "name": "r-commander-studio",
-  "version": "0.1.52",
+  "version": "0.1.53",
   "description": "Standalone VS Code-style R + R Markdown IDE with Monaco Editor, 371 R Commander dialogs, R LSP + hover docs, arf & R terminals, interactive Data Viewer, Markdown Viewer, and NoteComplete Bridge",
   "author": "Emefedez <https://github.com/Emefedez>",
   "homepage": "https://github.com/Emefedez/r-commander-studio",
@@ -90,7 +90,7 @@
       "category": "public.app-category.developer-tools"
     },
     "win": {
-      "icon": "assets/icon.png",
+      "icon": "assets/icon.ico",
       "target": [
         "nsis",
         "portable",
@@ -99,6 +99,11 @@
     },
     "nsis": {
       "artifactName": "${productName}-${version}-${os}-${arch}-setup.${ext}",
+      "installerIcon": "assets/icon.ico",
+      "uninstallerIcon": "assets/icon.ico",
+      "installerHeaderIcon": "assets/icon.ico",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
       "oneClick": false,
       "allowToChangeInstallationDirectory": true
     },

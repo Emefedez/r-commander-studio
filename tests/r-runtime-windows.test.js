@@ -41,3 +41,35 @@ test('win-conpty.ps1 isolates child stdio handles with STARTF_USESTDHANDLES so o
   assert.match(ps1, /si\.StartupInfo\.dwFlags\s*=\s*STARTF_USESTDHANDLES/);
   assert.match(ps1, /si\.StartupInfo\.hStdOutput\s*=\s*IntPtr\.Zero/);
 });
+
+test('assets/icon.ico exists with a valid multi-frame Windows ICO header', () => {
+  const icoPath = path.join(__dirname, '..', 'assets', 'icon.ico');
+  assert.ok(fs.existsSync(icoPath), 'expected assets/icon.ico to exist');
+  const buf = fs.readFileSync(icoPath);
+  assert.ok(buf.length > 1000, 'expected non-trivial icon.ico');
+  assert.equal(buf.readUInt16LE(0), 0);
+  assert.equal(buf.readUInt16LE(2), 1); // ICO type
+  assert.ok(buf.readUInt16LE(4) >= 4, 'expected multi-resolution ICO frames');
+});
+
+test('web/webr-tcltk-shim.R builds loadable tcltk, tcltk2, Rcmdr, and RcmdrPlugin.TeachStat shim packages', async () => {
+  const { runRscriptOnce } = require('../main/r-runtime');
+  const runnerPath = path.join(__dirname, '..', 'vendor', 'rcmdr', 'runner.R');
+  const shimPath = path.join(__dirname, '..', 'web', 'webr-tcltk-shim.R');
+  const res = await runRscriptOnce(`
+e <- attach(NULL, name = "R Play")
+sys.source(${JSON.stringify(runnerPath)}, envir = e)
+source(${JSON.stringify(shimPath)})
+shim_lib <- file.path(tempdir(), "rcs-shim-test")
+install_webr_tcltk_shims(shim_lib, force = TRUE)
+stopifnot(requireNamespace("tcltk", lib.loc = shim_lib, quietly = TRUE))
+stopifnot(requireNamespace("tcltk2", lib.loc = shim_lib, quietly = TRUE))
+stopifnot(requireNamespace("Rcmdr", lib.loc = shim_lib, quietly = TRUE))
+stopifnot(requireNamespace("RcmdrPlugin.TeachStat", lib.loc = shim_lib, quietly = TRUE))
+t_res <- calcularResumenDatosTabulados(c(0, 10, 20), c(10, 20, 30), c(5, 10, 5), statistics = c("mean"))
+stopifnot(abs(t_res[["mean"]] - 15) < 1e-6)
+cat("SHIM_OK\\n")
+`, { timeoutMs: 15000 });
+  assert.equal(res.ok, true, `stderr: ${res.stderr}`);
+  assert.match(res.stdout, /SHIM_OK/);
+});

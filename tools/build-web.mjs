@@ -85,6 +85,7 @@ function buildRcmdrBrowserBundle() {
   modules.set('main/fs-pure.js', { kind: 'js', source: `'use strict';\n${pureFsBody}` });
 
   const runnerRSource = fs.readFileSync(path.join(ROOT, 'vendor', 'rcmdr', 'runner.R'), 'utf8');
+  const webrTcltkShimRSource = fs.readFileSync(path.join(ROOT, 'web', 'webr-tcltk-shim.R'), 'utf8');
 
   const lines = [];
   lines.push('(function () {');
@@ -167,6 +168,7 @@ function buildRcmdrBrowserBundle() {
   lines.push('    serializeDelimited: fsPure.serializeDelimited,');
   lines.push('    toMarkdownTable: fsPure.toMarkdownTable,');
   lines.push(`    runnerRSource: ${JSON.stringify(runnerRSource)},`);
+  lines.push(`    webrTcltkShimRSource: ${JSON.stringify(webrTcltkShimRSource)},`);
   lines.push(`    version: ${JSON.stringify(pkg.version)}`);
   lines.push('  };');
   lines.push('})();');

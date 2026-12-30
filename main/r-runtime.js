@@ -14,9 +14,21 @@ const DEFAULT_PACKAGES = [
   'RcmdrMisc',
   'car',
   'distr',
+  'distrEx',
+  'Rcmdr',
+  'RcmdrPlugin.TeachStat',
   'rmarkdown',
   'knitr',
   'languageserver'
+];
+
+const CORE_AUTO_INSTALL_PACKAGES = [
+  'distr',
+  'distrEx',
+  'RcmdrMisc',
+  'car',
+  'Rcmdr',
+  'RcmdrPlugin.TeachStat'
 ];
 
 function parseRVersionName(name) {
@@ -346,6 +358,72 @@ for (i in seq_along(pkgs)) {
       packages
     };
     return this._envCache;
+  }
+
+  /**
+   * Non-blocking background installer that installs missing R Commander & TeachStat
+   * packages into the user's R library on first run so Desktop R & arf have the full
+   * native CRAN packages (while built-in runner.R fallbacks work immediately in the meantime).
+   */
+  ensureCorePackagesInBackground({ packages = CORE_AUTO_INSTALL_PACKAGES, onProgress } = {}) {
+    if (this._bgInstallPromise) return this._bgInstallPromise;
+    const bin = this.rscriptPath || findRscript();
+    if (!bin) return Promise.resolve({ ok: false, installed: [], skipped: true });
+
+    const pkgList = [...new Set((packages || []).filter((p) => typeof p === 'string' && /^[A-Za-z][A-Za-z0-9.]*$/.test(p)))];
+    if (!pkgList.length) return Promise.resolve({ ok: true, installed: [] });
+
+    const pkgVec = `c(${pkgList.map((p) => JSON.stringify(p)).join(', ')})`;
+    const script = `
+.lib <- Sys.getenv("R_LIBS_USER", unset = "")
+if (!nzchar(.lib)) {
+  .ver <- paste(R.version$major, strsplit(R.version$minor, ".", fixed = TRUE)[[1L]][1L], sep = ".")
+  .lib <- if (identical(.Platform$OS.type, "windows")) {
+    file.path(Sys.getenv("LOCALAPPDATA", unset = path.expand("~")), "R", "win-library", .ver)
+  } else {
+    file.path(path.expand("~"), "R", paste0(R.version$platform, "-library"), .ver)
+  }
+}
+if (!dir.exists(.lib)) dir.create(.lib, recursive = TRUE, showWarnings = FALSE)
+if (dir.exists(.lib)) .libPaths(unique(c(normalizePath(.lib, winslash = "/", mustWork = FALSE), .libPaths())))
+pkgs <- ${pkgVec}
+missing <- pkgs[!vapply(pkgs, function(p) requireNamespace(p, quietly = TRUE), logical(1))]
+if (!length(missing)) {
+  cat("__RCS_BG_OK__\\n")
+  quit(save = "no", status = 0)
+}
+cat("__RCS_BG_INSTALLING__", paste(missing, collapse = ", "), "\\n", sep = "")
+flush.console()
+options(repos = c(CRAN = "https://cloud.r-project.org"))
+for (p in missing) {
+  if (!requireNamespace(p, quietly = TRUE)) {
+    try(utils::install.packages(p, lib = .lib, repos = "https://cloud.r-project.org", dependencies = TRUE, quiet = TRUE), silent = TRUE)
+  }
+}
+still <- pkgs[!vapply(pkgs, function(p) requireNamespace(p, quietly = TRUE), logical(1))]
+installed <- setdiff(missing, still)
+cat("__RCS_BG_DONE__", paste(installed, collapse = ","), "|", paste(still, collapse = ","), "\\n", sep = "")
+`;
+
+    this._bgInstallPromise = runRscriptOnce(script, { rscriptPath: bin, timeoutMs: 300000 })
+      .then((res) => {
+        this._envCache = null;
+        this._symbolCatalog = null;
+        const mDone = /__RCS_BG_DONE__([^\r\n]*)/.exec(res.stdout || '');
+        if (mDone) {
+          const [instStr, stillStr] = mDone[1].split('|');
+          const installed = instStr ? instStr.split(',').filter(Boolean) : [];
+          const failed = stillStr ? stillStr.split(',').filter(Boolean) : [];
+          if (typeof onProgress === 'function' && installed.length) {
+            onProgress(`Installed R packages: ${installed.join(', ')}\n`);
+          }
+          return { ok: failed.length === 0, installed, failed };
+        }
+        return { ok: res.ok, installed: [], failed: [] };
+      })
+      .catch((err) => ({ ok: false, installed: [], error: err?.message || String(err) }));
+
+    return this._bgInstallPromise;
   }
 
   /**
