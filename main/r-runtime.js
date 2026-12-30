@@ -208,7 +208,7 @@ function runRscriptOnce(scriptSource, { rscriptPath, timeoutMs = 10000, cwd, env
 
     const child = spawn(bin, ['--vanilla', tmpFile], {
       cwd: cwd || os.tmpdir(),
-      env: { ...process.env, LC_ALL: 'C.UTF-8', ...env },
+      env: { ...process.env, ...(process.platform !== 'win32' ? { LC_ALL: 'C.UTF-8' } : {}), ...env },
       stdio: ['ignore', 'pipe', 'pipe']
     });
 
@@ -706,7 +706,7 @@ repeat {
       cwd: this.cwd,
       env: {
         ...process.env,
-        LC_ALL: 'C.UTF-8',
+        ...(process.platform !== 'win32' ? { LC_ALL: 'C.UTF-8' } : {}),
         R_BROWSER: defaultBrowser,
         R_DEFAULT_PACKAGES: 'datasets,utils,grDevices,graphics,stats,methods'
       },

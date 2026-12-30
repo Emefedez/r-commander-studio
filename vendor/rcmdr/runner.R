@@ -97,13 +97,17 @@ run_code <- function(code, skip_help = TRUE, skip_commands = character(),
     if (skip[i]) next
     if (!unqualified[i] %in% "save_output") sink(output_log_file(), append = TRUE, split = TRUE)
     echo(lines, last - first + 1L)
+    flush.console()
     result <- tryCatch(withVisible(eval(expressions[[i]], globalenv())), error = function(e) {
       # An error at the top level of the script reads "Error: message", as in the console.
       call <- conditionCall(e)
       if (is.call(call) && identical(call[[1L]], quote(eval))) e$call <- NULL
       stop(e)
     })
-    if (result$visible) print(result$value)
+    if (result$visible) {
+      print(result$value)
+      flush.console()
+    }
     while (sink.number() > sinks) sink()
   }
   trailing <- source_lines(previous_end + 1L, length(srcfile$lines))
@@ -222,11 +226,12 @@ attach_rcmdr_if_used <- function(code, names_file, plugins = character()) {
 attach_rcmdr <- function(plugins = character()) {
   entry <- "Rcmdr functions"
   if (entry %in% search()) return(invisible(TRUE))
-  if (!requireNamespace("Rcmdr", quietly = TRUE)) return(invisible(FALSE))
+  has_rcmdr <- requireNamespace("Rcmdr", quietly = TRUE)
   if (!length(plugins)) {
     plugins <- grep("^RcmdrPlugin\\.", .packages(all.available = TRUE), value = TRUE)
   }
   plugins <- plugins[vapply(plugins, requireNamespace, logical(1), quietly = TRUE)]
+  pkgs_to_export <- c(if (has_rcmdr) "Rcmdr", plugins)
   quietly <- function(expr) suppressWarnings(suppressMessages(expr))
   depends <- function(pkg) {
     field <- utils::packageDescription(pkg)$Depends
@@ -234,20 +239,278 @@ attach_rcmdr <- function(plugins = character()) {
     names <- trimws(sub("\\(.*$", "", strsplit(field, ",")[[1L]]))
     setdiff(names, c("R", "base", "stats", "graphics", "grDevices", "utils", "datasets", "methods"))
   }
-  for (pkg in unique(unlist(lapply(c("Rcmdr", plugins), depends)))) {
+  extra_deps <- if (has_rcmdr) character() else c("RcmdrMisc", "car")
+  for (pkg in unique(c(unlist(lapply(pkgs_to_export, depends)), extra_deps))) {
     if (!paste0("package:", pkg) %in% search() && requireNamespace(pkg, quietly = TRUE)) {
       quietly(library(pkg, character.only = TRUE))
     }
   }
+  if (!length(pkgs_to_export)) return(invisible(FALSE))
   env <- attach(NULL, name = entry)
-  for (pkg in c("Rcmdr", plugins)) {
+  for (pkg in pkgs_to_export) {
     namespace <- asNamespace(pkg)
     for (name in getNamespaceExports(pkg)) {
       assign(name, get(name, envir = namespace), envir = env)
     }
   }
-  message("R Play: R Commander functions loaded (", paste(c("Rcmdr", plugins), collapse = ", "), ")")
+  message("R Play: R Commander functions loaded (", paste(pkgs_to_export, collapse = ", "), ")")
   invisible(TRUE)
+}
+
+# Built-in fallback implementations of RcmdrPlugin.TeachStat distribution helpers
+# (characRV and plotRegions) so distribution dialogs work out of the box on Windows,
+# macOS, Linux, and webR even when Rcmdr / RcmdrPlugin.TeachStat / distrEx are not installed.
+# Because these live in the "R Play" search-path entry (below .GlobalEnv and attached packages),
+# installing/attaching RcmdrPlugin.TeachStat automatically takes precedence.
+characRV <- function(D,
+                     charact = c("expectation", "median", "sd", "IQR", "skewness", "kurtosis", "moment", "cmoment"),
+                     moment = 1, cmoment = 2) {
+  if (!requireNamespace("distr", quietly = TRUE)) {
+    stop("Package 'distr' is required for characRV().", call. = FALSE)
+  }
+  valid <- c("expectation", "median", "sd", "IQR", "skewness", "kurtosis", "moment", "cmoment")
+  charact <- match.arg(charact, valid, several.ok = TRUE)
+
+  use_distrex <- requireNamespace("distrEx", quietly = TRUE)
+
+  exact_moments <- function(dist) {
+    cls <- class(dist)[1L]
+    if (identical(cls, "Norm")) {
+      m <- distr::mean(dist); s <- distr::sd(dist)
+      return(list(E = m, sd = s, skew = 0, kurt = 0))
+    }
+    if (identical(cls, "Exp")) {
+      r <- distr::rate(dist)
+      return(list(E = 1 / r, sd = 1 / r, skew = 2, kurt = 6))
+    }
+    if (identical(cls, "Unif")) {
+      a <- distr::Min(dist); b <- distr::Max(dist)
+      return(list(E = (a + b) / 2, sd = (b - a) / sqrt(12), skew = 0, kurt = -1.2))
+    }
+    if (identical(cls, "Binom")) {
+      n <- distr::size(dist); p <- distr::prob(dist); q <- 1 - p
+      v <- n * p * q
+      return(list(E = n * p, sd = sqrt(v),
+                  skew = if (v > 0) (1 - 2 * p) / sqrt(v) else NaN,
+                  kurt = if (v > 0) (1 - 6 * p * q) / v else NaN))
+    }
+    if (identical(cls, "Pois")) {
+      l <- distr::lambda(dist)
+      return(list(E = l, sd = sqrt(l),
+                  skew = if (l > 0) 1 / sqrt(l) else NaN,
+                  kurt = if (l > 0) 1 / l else NaN))
+    }
+    if (identical(cls, "Geom")) {
+      p <- distr::prob(dist); q <- 1 - p
+      return(list(E = q / p, sd = sqrt(q) / p,
+                  skew = if (q > 0) (2 - p) / sqrt(q) else NaN,
+                  kurt = if (q > 0) 6 + p^2 / q else NaN))
+    }
+    if (identical(cls, "Nbinom")) {
+      r <- distr::size(dist); p <- distr::prob(dist); q <- 1 - p
+      return(list(E = r * q / p, sd = sqrt(r * q) / p,
+                  skew = if (r * q > 0) (2 - p) / sqrt(r * q) else NaN,
+                  kurt = if (r * q > 0) 6 / r + p^2 / (r * q) else NaN))
+    }
+    if (identical(cls, "Chisq")) {
+      k <- distr::df(dist); ncp <- distr::ncp(dist)
+      if (isTRUE(all.equal(ncp, 0))) {
+        return(list(E = k, sd = sqrt(2 * k),
+                    skew = if (k > 0) sqrt(8 / k) else NaN,
+                    kurt = if (k > 0) 12 / k else NaN))
+      }
+    }
+    if (identical(cls, "Td")) {
+      v <- distr::df(dist); ncp <- distr::ncp(dist)
+      if (isTRUE(all.equal(ncp, 0))) {
+        return(list(
+          E = if (v > 1) 0 else NaN,
+          sd = if (v > 2) sqrt(v / (v - 2)) else if (v > 1) Inf else NaN,
+          skew = if (v > 3) 0 else NaN,
+          kurt = if (v > 4) 6 / (v - 4) else if (v > 2) Inf else NaN
+        ))
+      }
+    }
+    if (identical(cls, "Fd")) {
+      d1 <- distr::df1(dist); d2 <- distr::df2(dist); ncp <- distr::ncp(dist)
+      if (isTRUE(all.equal(ncp, 0))) {
+        e_val <- if (d2 > 2) d2 / (d2 - 2) else Inf
+        sd_val <- if (d2 > 4) sqrt(2 * d2^2 * (d1 + d2 - 2) / (d1 * (d2 - 2)^2 * (d2 - 4))) else if (d2 > 2) Inf else NaN
+        skew_val <- if (d2 > 6) (2 * d1 + d2 - 2) * sqrt(8 * (d2 - 4)) / ((d2 - 6) * sqrt(d1 * (d1 + d2 - 2))) else NaN
+        kurt_val <- if (d2 > 8) 12 * (d1 * (5 * d2 - 22) * (d1 + d2 - 2) + (d2 - 4) * (d2 - 2)^2) / (d1 * (d2 - 6) * (d2 - 8) * (d1 + d2 - 2)) else NaN
+        return(list(E = e_val, sd = sd_val, skew = skew_val, kurt = kurt_val))
+      }
+    }
+    NULL
+  }
+
+  expect_fn <- function(dist, fn) {
+    if (use_distrex) {
+      return(tryCatch(as.numeric(distrEx::E(dist, fun = fn)), error = function(e) NA_real_))
+    }
+    if (methods::is(dist, "DiscreteDistribution")) {
+      supp <- distr::support(dist)
+      if (class(dist)[1L] %in% c("Geom", "Pois", "Nbinom")) {
+        hi <- tryCatch(distr::q(dist)(1 - 1e-12), error = function(e) max(supp))
+        if (is.finite(hi) && hi > max(supp) && hi <= 200000) {
+          supp <- seq.int(min(supp), as.integer(hi))
+        }
+      }
+      probs <- distr::d(dist)(supp)
+      return(sum(fn(supp) * probs))
+    }
+    lo <- tryCatch(distr::q(dist)(0), error = function(e) -Inf)
+    hi <- tryCatch(distr::q(dist)(1), error = function(e) Inf)
+    if (!is.finite(lo)) lo <- -Inf
+    if (!is.finite(hi)) hi <- Inf
+    res <- tryCatch(
+      stats::integrate(function(x) fn(x) * distr::d(dist)(x), lower = lo, upper = hi,
+                       subdivisions = 1000L, rel.tol = 1e-6)$value,
+      error = function(e) {
+        ql <- tryCatch(distr::q(dist)(1e-9), error = function(e2) -1e4)
+        qh <- tryCatch(distr::q(dist)(1 - 1e-9), error = function(e2) 1e4)
+        tryCatch(stats::integrate(function(x) fn(x) * distr::d(dist)(x), lower = ql, upper = qh,
+                                  subdivisions = 1000L, rel.tol = 1e-5)$value,
+                 error = function(e3) NA_real_)
+      }
+    )
+    as.numeric(res)
+  }
+
+  ex <- exact_moments(D)
+  get_E <- function() {
+    if (!is.null(ex)) return(ex$E)
+    if (use_distrex) return(as.numeric(distrEx::E(D)))
+    expect_fn(D, function(x) x)
+  }
+  get_sd <- function() {
+    if (!is.null(ex)) return(ex$sd)
+    if (use_distrex) return(as.numeric(distrEx::sd(D)))
+    mu <- get_E()
+    sqrt(max(0, expect_fn(D, function(x) (x - mu)^2)))
+  }
+
+  out <- numeric()
+  for (ch in charact) {
+    if (ch == "expectation") {
+      out["Expectation"] <- get_E()
+    } else if (ch == "median") {
+      out["Median"] <- if (use_distrex) as.numeric(distrEx::median(D)) else as.numeric(distr::q(D)(0.5))
+    } else if (ch == "sd") {
+      out["Standard Deviation"] <- get_sd()
+    } else if (ch == "IQR") {
+      out["IQR"] <- if (use_distrex) as.numeric(distrEx::IQR(D)) else as.numeric(distr::q(D)(0.75) - distr::q(D)(0.25))
+    } else if (ch == "skewness") {
+      val <- if (!is.null(ex)) ex$skew else if (use_distrex) as.numeric(distrEx::skewness(D)) else {
+        mu <- get_E(); s <- get_sd()
+        if (is.finite(s) && s > 0) expect_fn(D, function(x) ((x - mu) / s)^3) else NaN
+      }
+      out["Skewness"] <- val
+    } else if (ch == "kurtosis") {
+      val <- if (!is.null(ex)) ex$kurt else if (use_distrex) as.numeric(distrEx::kurtosis(D)) else {
+        mu <- get_E(); s <- get_sd()
+        if (is.finite(s) && s > 0) expect_fn(D, function(x) ((x - mu) / s)^4) - 3 else NaN
+      }
+      out["Kurtosis"] <- val
+    } else if (ch == "moment") {
+      k <- as.integer(moment)
+      val <- if (k == 1L) get_E() else expect_fn(D, function(x) x^k)
+      out[paste0("Moment(", k, ")")] <- val
+    } else if (ch == "cmoment") {
+      ck <- as.integer(cmoment)
+      val <- if (ck == 1L) 0 else if (ck == 2L) get_sd()^2 else {
+        mu <- get_E()
+        expect_fn(D, function(x) (x - mu)^ck)
+      }
+      out[paste0("Central Moment(", ck, ")")] <- val
+    }
+  }
+  out
+}
+
+plotRegions <- function(D, add = FALSE, regions = NULL, col = "gray", legend = TRUE,
+                        legend.pos = "topright", to.draw.arg = 1, verticals = FALSE,
+                        ngrid = 1000, cex.points = graphics::par("cex"), mfColRow = FALSE,
+                        pch.u = "", xlab = "x", ylab = NULL, main = NULL, ...) {
+  if (!requireNamespace("distr", quietly = TRUE)) {
+    stop("Package 'distr' is required for plotRegions().", call. = FALSE)
+  }
+  is_disc <- methods::is(D, "DiscreteDistribution")
+  draw_cdf <- identical(as.integer(to.draw.arg), 2L)
+  if (is.null(ylab)) ylab <- if (draw_cdf) "Cumulative Probability" else if (is_disc) "Probability Mass" else "Density"
+  if (is.null(main)) main <- paste(class(D)[1L], "Distribution")
+
+  if (is_disc) {
+    supp <- distr::support(D)
+    if (length(supp) > 200L) {
+      q_lo <- distr::q(D)(0.001)
+      q_hi <- distr::q(D)(0.999)
+      supp <- supp[supp >= q_lo & supp <= q_hi]
+    }
+    if (draw_cdf) {
+      y <- distr::p(D)(supp)
+      if (!add) {
+        graphics::plot(stats::stepfun(supp, c(0, y)), verticals = verticals,
+                       xlab = xlab, ylab = ylab, main = main, pch = 19, cex = cex.points)
+      }
+    } else {
+      y <- distr::d(D)(supp)
+      if (!add) {
+        graphics::plot(supp, y, type = "h", lwd = 2, col = "#282A36",
+                       xlab = xlab, ylab = ylab, main = main, ylim = c(0, max(y, na.rm = TRUE) * 1.12))
+        graphics::points(supp, y, pch = 19, cex = cex.points, col = "#282A36")
+      }
+      if (!is.null(regions) && length(regions)) {
+        cols <- rep_len(col, length(regions))
+        leg_labels <- character(length(regions))
+        for (i in seq_along(regions)) {
+          rg <- regions[[i]]
+          sel <- supp > rg[1L] & supp <= rg[2L]
+          if (any(sel)) {
+            graphics::segments(supp[sel], 0, supp[sel], y[sel], col = cols[i], lwd = 3)
+            graphics::points(supp[sel], y[sel], pch = 19, cex = cex.points, col = cols[i])
+          }
+          prob_i <- distr::p(D)(rg[2L]) - distr::p(D)(rg[1L])
+          leg_labels[i] <- paste0("P(", rg[1L], " < X <= ", rg[2L], ") = ", round(prob_i, 4))
+        }
+        if (isTRUE(legend)) {
+          graphics::legend(legend.pos, legend = leg_labels, col = cols, pch = 15, pt.cex = 2, inset = 0.02)
+        }
+      }
+    }
+  } else {
+    lo <- distr::q(D)(0.001)
+    hi <- distr::q(D)(0.999)
+    if (!is.finite(lo)) lo <- -5
+    if (!is.finite(hi)) hi <- 5
+    if (lo >= hi) { lo <- lo - 1; hi <- hi + 1 }
+    xs <- seq(lo, hi, length.out = max(100L, as.integer(ngrid)))
+    ys <- if (draw_cdf) distr::p(D)(xs) else distr::d(D)(xs)
+    if (!add) {
+      graphics::plot(xs, ys, type = "l", lwd = 2, col = "#282A36",
+                     xlab = xlab, ylab = ylab, main = main)
+    }
+    if (!draw_cdf && !is.null(regions) && length(regions)) {
+      cols <- rep_len(col, length(regions))
+      leg_labels <- character(length(regions))
+      for (i in seq_along(regions)) {
+        rg <- regions[[i]]
+        a <- max(lo, rg[1L]); b <- min(hi, rg[2L])
+        if (b > a) {
+          xr <- seq(a, b, length.out = 200L)
+          yr <- distr::d(D)(xr)
+          graphics::polygon(c(a, xr, b), c(0, yr, 0), col = cols[i], border = NA)
+        }
+        prob_i <- distr::p(D)(rg[2L]) - distr::p(D)(rg[1L])
+        leg_labels[i] <- paste0("P(", rg[1L], " < X <= ", rg[2L], ") = ", round(prob_i, 4))
+      }
+      graphics::lines(xs, ys, lwd = 2, col = "#282A36")
+      if (isTRUE(legend)) {
+        graphics::legend(legend.pos, legend = leg_labels, col = cols, pch = 15, pt.cex = 2, inset = 0.02)
+      }
+    }
+  }
+  invisible(NULL)
 }
 
 # The viewer of the R extension writes lists as JSON, which fails for lists that

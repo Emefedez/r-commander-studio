@@ -17,6 +17,7 @@ using Microsoft.Win32.SafeHandles;
 
 public static class WinConPty {
   const uint EXTENDED_STARTUPINFO_PRESENT = 0x00080000;
+  const int STARTF_USESTDHANDLES = 0x00000100;
   const int PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE = 0x00020016;
   const uint INFINITE = 0xFFFFFFFF;
 
@@ -111,6 +112,12 @@ public static class WinConPty {
 
     var si = new STARTUPINFOEX();
     si.StartupInfo.cb = Marshal.SizeOf(typeof(STARTUPINFOEX));
+    // Isolate child stdio from the host PowerShell process's redirected pipes so
+    // all child stdout/stderr/stdin routes exclusively through the PseudoConsole.
+    si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+    si.StartupInfo.hStdInput = IntPtr.Zero;
+    si.StartupInfo.hStdOutput = IntPtr.Zero;
+    si.StartupInfo.hStdError = IntPtr.Zero;
     si.lpAttributeList = attrList;
 
     PROCESS_INFORMATION pi;

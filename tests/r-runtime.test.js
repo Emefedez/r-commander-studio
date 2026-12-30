@@ -163,6 +163,24 @@ test('RRuntime persistent session runs R code, captures SVG plots, inspects work
     assert.ok(compPkg.some((i) => i.label === 'dnorm'), 'expected stats::dnorm');
     const compCol = await runtime.completeSymbols({ prefix: 's', objectName: 'df', snapshot: await runtime.snapshot() });
     assert.ok(compCol.some((i) => i.label === 'score'), 'expected df$score column completion');
+
+    // 11. Built-in TeachStat distribution helpers (characRV & plotRegions) work even without RcmdrPlugin.TeachStat
+    if (env.packages && env.packages.distr) {
+      const characRes = await runtime.runCode(
+        '# Geometric characteristics\nlibrary(distr)\ncharacRV(distr::Geom(prob=0.015), charact=c("expectation", "sd"))',
+        { capturePlots: false, syntaxColors: false }
+      );
+      assert.equal(characRes.ok, true, `characRV stderr: ${characRes.stderr}`);
+      assert.match(characRes.stdout, /65\.66667/);
+      assert.match(characRes.stdout, /66\.16478/);
+
+      const plotRegRes = await runtime.runCode(
+        'plotRegions(distr::Norm(0, 1), regions = list(c(-1, 1)), col = "lightblue")',
+        { capturePlots: true, syntaxColors: false }
+      );
+      assert.equal(plotRegRes.ok, true, `plotRegions stderr: ${plotRegRes.stderr}`);
+      assert.ok(plotRegRes.plots.length >= 1, 'expected SVG plot from plotRegions()');
+    }
   } finally {
     runtime.stopSession();
     fs.rmSync(tmpDir, { recursive: true, force: true });

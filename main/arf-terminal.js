@@ -1,6 +1,7 @@
 'use strict';
 
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { EventEmitter } = require('node:events');
@@ -12,6 +13,39 @@ function resolveConPtyScript() {
   const unpacked = candidate.replace('app.asar', 'app.asar.unpacked');
   if (unpacked !== candidate && fs.existsSync(unpacked)) return unpacked;
   return candidate;
+}
+
+function resolveRunnerScript() {
+  const candidate = path.join(__dirname, '..', 'vendor', 'rcmdr', 'runner.R');
+  const unpacked = candidate.replace('app.asar', 'app.asar.unpacked');
+  if (unpacked !== candidate && fs.existsSync(unpacked)) return unpacked;
+  return candidate;
+}
+
+function ensureArfProfile(existingProfile) {
+  const runnerPath = resolveRunnerScript();
+  if (!fs.existsSync(runnerPath)) return existingProfile || '';
+  try {
+    const profilePath = path.join(os.tmpdir(), `rcs-arf-profile-${process.pid}.R`);
+    const origCheck = existingProfile
+      ? `if (file.exists(${JSON.stringify(existingProfile)})) try(source(${JSON.stringify(existingProfile)}, local = FALSE), silent = TRUE)`
+      : `if (file.exists("~/.Rprofile")) try(source("~/.Rprofile", local = FALSE), silent = TRUE)`;
+    const content = [
+      origCheck,
+      `local({`,
+      `  p <- ${JSON.stringify(runnerPath)}`,
+      `  if (file.exists(p) && !("R Play" %in% search())) {`,
+      `    e <- attach(NULL, name = "R Play", pos = length(search()))`,
+      `    try(sys.source(p, envir = e), silent = TRUE)`,
+      `  }`,
+      `})`,
+      ''
+    ].join('\n');
+    fs.writeFileSync(profilePath, content, 'utf8');
+    return profilePath;
+  } catch {
+    return existingProfile || '';
+  }
 }
 
 /**
@@ -115,7 +149,15 @@ else:
         process.env.R_BROWSER ||
         process.env.BROWSER ||
         (process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'cmd' : 'xdg-open');
-      const env = { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor', LC_ALL: 'C.UTF-8', R_BROWSER: defaultBrowser };
+      const arfProfile = ensureArfProfile(process.env.R_PROFILE_USER || '');
+      const env = {
+        ...process.env,
+        TERM: 'xterm-256color',
+        COLORTERM: 'truecolor',
+        ...(process.platform !== 'win32' ? { LC_ALL: 'C.UTF-8' } : {}),
+        ...(arfProfile ? { R_PROFILE_USER: arfProfile } : {}),
+        R_BROWSER: defaultBrowser
+      };
 
       let proc;
       if (process.platform === 'win32') {

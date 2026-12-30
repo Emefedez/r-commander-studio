@@ -34,3 +34,10 @@ test('findRscript locates Rscript on this machine when R is installed', () => {
     assert.ok(found && /Rscript\.exe$/i.test(found), `expected Rscript.exe, got ${found}`);
   }
 });
+
+test('win-conpty.ps1 isolates child stdio handles with STARTF_USESTDHANDLES so output routes through ConPTY', () => {
+  const ps1 = fs.readFileSync(path.join(__dirname, '..', 'main', 'win-conpty.ps1'), 'utf8');
+  assert.match(ps1, /STARTF_USESTDHANDLES\s*=\s*0x00000100/);
+  assert.match(ps1, /si\.StartupInfo\.dwFlags\s*=\s*STARTF_USESTDHANDLES/);
+  assert.match(ps1, /si\.StartupInfo\.hStdOutput\s*=\s*IntPtr\.Zero/);
+});
